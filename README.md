@@ -41,6 +41,10 @@ Public browser configuration lives in `config.js`:
   `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/active-count`
 - Broadcast submission:
   `POST https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/sendMessages`
+- Event audiences use `POST /admin/events/{eventId}/sync`,
+  `GET /admin/events/{eventId}/active-count`, and
+  `POST /admin/events/{eventId}/sendMessages` on the same API stage. Both
+  audiences use the same job progress endpoint.
 - Job progress:
   `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/jobs/{jobId}`
 - Send-enabled host allowlist: `thezachmartin.github.io` over HTTPS
@@ -59,10 +63,15 @@ Cognito session from session storage, requires membership in the `admins` group,
 and sends the Cognito ID token in every admin API request.
 
 The composer preserves the entered text exactly and accepts only GSM-7 content
-that fits in one segment. It refreshes the active subscriber count and displays
-the recipient count, septets, segments, total segments, and estimated maximum
-cost. A separate final dialog displays the exact message and requires an explicit
-confirmation before any submission occurs.
+that fits in one segment. Choose **Main subscribers** (default) or **Santa Crawl**
+(`evt-8km4LkQ0dnO365z`) to see the eligible recipient count and estimated cost.
+For Santa Crawl, select **Sync Santa Crawl guest list** before each send. Only
+after the sync succeeds does the portal fetch the eligible count; the number
+synced is not the recipient count. Switching away or submitting a broadcast
+requires a fresh sync before reviewing another Santa Crawl send. Empty
+or unavailable audiences cannot send; there is no fallback to the main list.
+The backend handles guest sync and eligibility; the browser receives only an
+aggregate count. Review the exact message, audience, and cost before confirming.
 
 Only explicitly allowlisted HTTPS production hosts can confirm and submit.
 Localhost, `file://`, LAN, test, and staging previews can validate and estimate
@@ -77,7 +86,8 @@ progress entirely in the browser without calling the production backend.
 Confirmed submissions use a browser-generated, cryptographically random
 idempotency key. A retry of the same uncertain request reuses its key; editing the
 message or intentionally beginning another broadcast creates a new key. The
-current job ID is stored locally so polling resumes after a refresh. Completed or
+retry key and current job ID are stored separately for each audience. Selecting
+an audience resumes polling its saved job, including after a refresh. Completed or
 failed results remain until the administrator dismisses them or confirms another
 broadcast.
 

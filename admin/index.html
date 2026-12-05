@@ -73,11 +73,19 @@
             <div class="composer-heading">
               <div>
                 <p class="section-kicker">New broadcast</p>
-                <h2>Message subscribers</h2>
+                <h2>Compose message</h2>
               </div>
               <span id="encoding-badge" class="encoding-badge" data-encoding="gsm">
                 GSM-7
               </span>
+            </div>
+
+            <div class="message-field">
+              <label for="audience">Audience</label>
+              <select id="audience">
+                <option value="main" selected>Main subscribers</option>
+                <option value="evt-8km4LkQ0dnO365z">Santa Crawl</option>
+              </select>
             </div>
 
             <div class="message-field">
@@ -136,13 +144,16 @@
                 </svg>
               </span>
               <div>
-                <h2 id="subscriber-count-title">Active subscribers</h2>
+                <h2 id="subscriber-count-title">Eligible recipients</h2>
                 <strong id="active-count" class="count-value" aria-live="polite">—</strong>
                 <p id="count-status" class="count-status" role="status" aria-live="polite">
-                  Loading subscriber count…
+                  Loading recipient count…
                 </p>
                 <button id="refresh-estimate" class="text-button" type="button">
                   Refresh estimate
+                </button>
+                <button id="sync-event" class="text-button" type="button" hidden>
+                  Sync Santa Crawl guest list
                 </button>
               </div>
             </div>
@@ -151,9 +162,9 @@
               <p class="section-kicker">Estimated total</p>
               <strong id="estimated-cost" class="cost-value" aria-live="polite">—</strong>
               <div class="cost-formula">
-                <span><strong id="cost-subscribers">—</strong> subscribers</span>
+                <span><strong id="cost-subscribers">—</strong> recipients</span>
                 <span aria-hidden="true">×</span>
-                <span><strong id="cost-segments">0</strong> total segments</span>
+                <span><strong id="cost-segments">0</strong> segments per recipient</span>
                 <span aria-hidden="true">×</span>
                 <span>$0.012 per segment</span>
               </div>
@@ -198,7 +209,7 @@
         <p class="admin-kicker">Final confirmation</p>
         <h2>Send this broadcast?</h2>
         <p id="confirmation-warning" class="danger-warning">
-          Confirming sends a real SMS to every opted-in subscriber.
+          Confirming sends a real SMS to eligible recipients in the selected audience.
         </p>
         <div>
           <span class="section-kicker">Exact message</span>

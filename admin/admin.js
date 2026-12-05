@@ -6,9 +6,11 @@ const loginForm = document.querySelector("#login-form");
 const loginStatus = document.querySelector("#login-status");
 const signOutButton = document.querySelector("#sign-out");
 const refreshEstimateButton = document.querySelector("#refresh-estimate");
+const syncEventButton = document.querySelector("#sync-event");
 const activeCount = document.querySelector("#active-count");
 const countStatus = document.querySelector("#count-status");
 const messageForm = document.querySelector("#message-form");
+const audienceSelect = document.querySelector("#audience");
 const messageBody = document.querySelector("#message-body");
 const characterCount = document.querySelector("#character-count");
 const messageCharacterCount = document.querySelector("#message-character-count");
@@ -46,14 +48,14 @@ const Cognito = window.AmazonCognitoIdentity;
 const core = window.ThursdaySocialAdminCore;
 const api = core.createAdminApi(window.fetch.bind(window), {
   activeCount: config.activeCountEndpoint,
+  events: config.adminEventsEndpoint,
   jobs: config.adminJobsEndpoint,
   sendMessages: config.sendMessagesEndpoint,
 });
-const attemptStore = core.createAttemptStore(
-  localStorage,
-  () => window.crypto.randomUUID(),
-);
-const currentJobStore = core.createJobStore(localStorage);
+const newRetryKey = () => window.crypto.randomUUID();
+let audience = audienceSelect.value;
+let attemptStore = core.createAttemptStore(localStorage, newRetryKey, audience);
+let currentJobStore = core.createJobStore(localStorage, audience);
 const limits = {
   costPerSegment: composerConfig.costPerSegment ?? 0.012,
   maxEstimatedCostUsd: composerConfig.maxEstimatedCostUsd ?? 250,
@@ -80,9 +82,8 @@ let pollGeneration = 0;
 let submissionInProgress = false;
 let currentJobStatus = "";
 let jobLookupFailures = 0;
-const confirmationGate = core.createConfirmationGate(({ message }) =>
-  submitConfirmedBroadcast(message),
-);
+const confirmationGate = core.createConfirmationGate(submitConfirmedBroadcast);
+const mockJobs = new Map();
 
 function formatNumber(value) {
   return Number.isFinite(value) ? value.toLocaleString() : "—";
@@ -132,6 +133,7 @@ function showLogin(message = "") {
 
 function signOut(message = "") {
   stopPolling();
+  cancelReview();
   countController?.abort();
   countController = null;
   (currentUser ?? userPool?.getCurrentUser())?.signOut();
@@ -156,7 +158,6 @@ function handleApiError(error, target) {
 }
 
 function updateComposer() {
-  attemptStore.messageEdited(messageBody.value);
   currentEstimate = core.estimateBroadcast(
     messageBody.value,
     activeSubscriberCount,
@@ -187,37 +188,66 @@ function updateComposer() {
     submissionInProgress ||
     !canSubmitBroadcast ||
     !core.canStartBroadcast(currentJobStatus);
+  syncEventButton.disabled = !canSubmitBroadcast || submissionInProgress ||
+    Boolean(countController) || !core.canStartBroadcast(currentJobStatus);
   costSubscribers.textContent = formatNumber(activeSubscriberCount);
-  costSegments.textContent = formatNumber(currentEstimate.totalSegments);
+  costSegments.textContent = formatNumber(currentEstimate.segmentsPerRecipient);
   estimatedCost.textContent = formatCurrency(currentEstimate.estimatedCostUsd);
 }
 
-async function loadActiveCount() {
+function invalidateCount() {
+  cancelReview();
+  countController?.abort();
+  countController = null;
+  activeSubscriberCount = null;
+  activeCount.textContent = "—";
+  updateComposer();
+}
+
+async function loadActiveCount(syncEvent = false) {
+  const eventSelected = audience === core.SANTA_CRAWL;
+  if (syncEvent && (!eventSelected || syncEventButton.disabled)) return;
+  invalidateCount();
+  refreshEstimateButton.hidden = eventSelected;
+  syncEventButton.hidden = !eventSelected;
+  if (eventSelected && !syncEvent) {
+    countStatus.textContent = "Sync the Santa Crawl guest list before reviewing a broadcast.";
+    return;
+  }
+  const label = audienceSelect.selectedOptions[0]?.textContent ?? "Unknown audience";
   if (isLocalMockPreview) {
-    activeSubscriberCount = 100;
+    activeSubscriberCount = audience === "main" ? 100 : audience === core.SANTA_CRAWL ? 24 : null;
     activeCount.textContent = formatNumber(activeSubscriberCount);
-    countStatus.textContent = "Mock subscriber total for local preview.";
+    countStatus.textContent = activeSubscriberCount === null
+      ? "This broadcast audience is unavailable."
+      : `${label} (local preview).`;
     updateComposer();
     return;
   }
 
-  countController?.abort();
   const controller = new AbortController();
   countController = controller;
-  activeCount.textContent = "—";
-  countStatus.textContent = "Refreshing subscriber count…";
   refreshEstimateButton.disabled = true;
+  syncEventButton.disabled = true;
 
   try {
-    activeSubscriberCount = await api.getActiveCount(currentJwt, {
-      signal: controller.signal,
+    if (eventSelected) {
+      countStatus.textContent = `Syncing the ${label} guest list…`;
+      await api.syncEvent(currentJwt, audience, controller.signal);
+      if (countController !== controller) return;
+    }
+    countStatus.textContent = `Refreshing count for ${label}…`;
+    const count = await api.getActiveCount(currentJwt, {
+      audience, signal: controller.signal,
     });
+    if (countController !== controller) return;
+    activeSubscriberCount = count;
     activeCount.textContent = formatNumber(activeSubscriberCount);
-    countStatus.textContent = "Current active subscriber total.";
+    countStatus.textContent = `Eligible recipients for ${label}.`;
   } catch (error) {
-    if (error.name === "AbortError") return;
-    activeSubscriberCount = null;
-    handleApiError(error, countStatus);
+    if (countController !== controller || error.name === "AbortError") return;
+    if (error.status === 404) countStatus.textContent = `${label} is unavailable.`;
+    else handleApiError(error, countStatus);
   } finally {
     if (countController === controller) {
       countController = null;
@@ -233,13 +263,10 @@ function showAdmin(user, jwt) {
   loginView.hidden = true;
   adminView.hidden = false;
   if (isLocalMockPreview) {
-    activeSubscriberCount = 100;
-    activeCount.textContent = formatNumber(activeSubscriberCount);
-    countStatus.textContent = "Mock subscriber total for local preview.";
     confirmationWarning.textContent =
       "Local preview only. Sending simulates broadcast progress without contacting the production backend.";
     confirmationWarning.classList.add("preview-warning");
-    renderJob({
+    if (!mockJobs.has("main")) mockJobs.set("main", {
       jobId: "local-preview",
       status: "completed",
       totalRecipients: 100,
@@ -248,11 +275,34 @@ function showAdmin(user, jwt) {
       failed: 2,
       remaining: 0,
     });
+  }
+  selectAudience();
+}
+
+function cancelReview() {
+  confirmationGate.cancel();
+  if (confirmationDialog.open) confirmationDialog.close();
+}
+
+function selectAudience() {
+  if (submissionInProgress) {
+    audienceSelect.value = audience;
     return;
   }
-
+  audience = audienceSelect.value;
+  attemptStore = core.createAttemptStore(localStorage, newRetryKey, audience);
+  currentJobStore = core.createJobStore(localStorage, audience);
+  stopPolling();
+  currentJobStatus = "";
+  jobLookupFailures = 0;
+  jobPanel.hidden = true;
+  jobError.textContent = "";
   loadActiveCount();
-  restoreCurrentJob();
+  if (isLocalMockPreview) {
+    if (mockJobs.get(audience)) renderJob(mockJobs.get(audience));
+  } else {
+    restoreCurrentJob();
+  }
 }
 
 function completeAuthentication(user, session) {
@@ -299,7 +349,8 @@ function openConfirmation() {
   confirmationCost.textContent = formatCurrency(
     currentEstimate.estimatedCostUsd,
   );
-  confirmationGate.review(messageBody.value, currentEstimate);
+  confirmSendButton.textContent = `Send to ${audienceSelect.selectedOptions[0].textContent}`;
+  confirmationGate.review(messageBody.value, currentEstimate, audience);
   confirmationDialog.showModal();
 }
 
@@ -356,22 +407,22 @@ function runLocalMockBroadcast(totalRecipients) {
       remaining: 0,
     },
   ];
-  const generation = ++pollGeneration;
+  const target = audience;
   let stepIndex = 0;
 
   function advance() {
-    if (generation !== pollGeneration) return;
-
     const step = steps[stepIndex];
-    renderJob({
+    const job = {
       jobId: "local-preview",
       totalRecipients,
       queued: step.remaining,
       ...step,
-    });
+    };
+    mockJobs.set(target, job);
+    if (audience === target && !adminView.hidden) renderJob(job);
     stepIndex += 1;
     if (stepIndex < steps.length) {
-      pollTimer = window.setTimeout(advance, 1200);
+      window.setTimeout(advance, 1200);
     }
   }
 
@@ -411,15 +462,24 @@ function restoreCurrentJob() {
     currentJobStatus = "restoring";
     jobPanel.hidden = false;
     jobPanel.dataset.state = "loading";
+    jobSent.textContent = "—";
+    jobFailed.textContent = "—";
+    jobProgress.style.width = "0%";
+    jobProgressTrack.setAttribute("aria-valuenow", "0");
+    jobProgressLabel.textContent = "Loading…";
+    dismissJobButton.hidden = true;
     pollJob(storedJobId);
     updateComposer();
   }
 }
 
-async function submitConfirmedBroadcast(confirmedMessage) {
-  if (submissionInProgress) return;
+async function submitConfirmedBroadcast(confirmed) {
+  if (submissionInProgress || !confirmationDialog.open || confirmed.audience !== audience ||
+      confirmed.message !== messageBody.value || confirmed.estimate.recipients !== activeSubscriberCount ||
+      !currentEstimate.isValid || !core.canStartBroadcast(currentJobStatus)) return;
 
   submissionInProgress = true;
+  audienceSelect.disabled = true;
   confirmSendButton.disabled = true;
   cancelSendButton.disabled = true;
   reviewButton.disabled = true;
@@ -432,7 +492,8 @@ async function submitConfirmedBroadcast(confirmedMessage) {
     jobPanel.hidden = true;
   }
 
-  const attempt = attemptStore.beginConfirmedAttempt(confirmedMessage);
+  const attempt = attemptStore.beginConfirmedAttempt(confirmed.message);
+  let submissionError;
 
   try {
     if (isLocalMockPreview) {
@@ -446,6 +507,7 @@ async function submitConfirmedBroadcast(confirmedMessage) {
       currentJwt,
       attempt.message,
       attempt.idempotencyKey,
+      confirmed.audience,
     );
     if (!result?.jobId) {
       throw new core.AdminApiError("The service returned an invalid job.", 200);
@@ -474,12 +536,15 @@ async function submitConfirmedBroadcast(confirmedMessage) {
     ) {
       attemptStore.clear();
     }
-    handleApiError(error, messageError);
+    submissionError = error;
   } finally {
     submissionInProgress = false;
+    audienceSelect.disabled = false;
     confirmSendButton.disabled = false;
     cancelSendButton.disabled = false;
-    updateComposer();
+    if (confirmed.audience === core.SANTA_CRAWL) loadActiveCount();
+    else updateComposer();
+    if (submissionError) handleApiError(submissionError, messageError);
   }
 }
 
@@ -548,17 +613,24 @@ messageForm.addEventListener("submit", (event) => {
   event.preventDefault();
   openConfirmation();
 });
-messageBody.addEventListener("input", updateComposer);
-refreshEstimateButton.addEventListener("click", loadActiveCount);
+messageBody.addEventListener("input", () => {
+  attemptStore.messageEdited(messageBody.value);
+  updateComposer();
+});
+audienceSelect.addEventListener("change", selectAudience);
+refreshEstimateButton.addEventListener("click", () => loadActiveCount());
+syncEventButton.addEventListener("click", () => loadActiveCount(true));
 confirmSendButton.addEventListener("click", () => confirmationGate.confirm());
-cancelSendButton.addEventListener("click", () => {
-  confirmationGate.cancel();
-  confirmationDialog.close();
+cancelSendButton.addEventListener("click", cancelReview);
+confirmationDialog.addEventListener("cancel", (event) => {
+  if (submissionInProgress) event.preventDefault();
+  else confirmationGate.cancel();
 });
 signOutButton.addEventListener("click", () => signOut());
 dismissJobButton.addEventListener("click", () => {
   stopPolling();
   clearCurrentJob();
+  if (isLocalMockPreview) mockJobs.set(audience, null);
   attemptStore.clear();
   jobPanel.hidden = true;
   updateComposer();

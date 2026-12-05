@@ -284,6 +284,15 @@
   color: #9a9086;
 }
 
+.message-field select {
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
 .message-meta,
 .segment-caption {
   display: flex;
