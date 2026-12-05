@@ -14,7 +14,7 @@ window.THURSDAY_SOCIAL_CONFIG = {
     costPerSegment: 0.012,
     maxEstimatedCostUsd: 250,
     maxRecipients: 10000,
-    maxSegmentsPerRecipient: 1,
+    maxSegmentsPerRecipient: 10,
     pollIntervalMs: 3000,
     mockAdminFlowOnLocalhost: true,
   },

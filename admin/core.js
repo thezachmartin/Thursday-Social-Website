@@ -39,26 +39,35 @@
 
   function getMessageMetrics(message) {
     let septets = 0;
+    let parts = 1;
+    let used = 0;
     const unsupportedCharacters = [];
 
     for (const character of message) {
-      if (GSM_BASIC_CHARACTERS.has(character)) {
-        septets += 1;
-      } else if (GSM_EXTENSION_CHARACTERS.has(character)) {
-        septets += 2;
-      } else {
+      const width = GSM_BASIC_CHARACTERS.has(character) ? 1 :
+        GSM_EXTENSION_CHARACTERS.has(character) ? 2 : 0;
+      if (!width) {
         unsupportedCharacters.push(character);
+        continue;
       }
+      // An extension character's escape pair must fit in the same part.
+      if (used + width > 153) {
+        parts++;
+        used = 0;
+      }
+      used += width;
+      septets += width;
     }
 
-    const segments =
-      septets === 0 ? 0 : septets <= 160 ? 1 : Math.ceil(septets / 153);
+    const segments = septets === 0 ? 0 : septets <= 160 ? 1 : parts;
+    const capacity = segments <= 1 ? 160 : 153;
 
     return {
       characters: Array.from(message).length,
       encoding: unsupportedCharacters.length === 0 ? "GSM-7" : "unsupported",
       isGsm: unsupportedCharacters.length === 0,
-      remaining: segments <= 1 ? 160 - septets : 0,
+      capacity,
+      remaining: capacity - (segments <= 1 ? septets : used),
       segments,
       septets,
       unsupportedCharacters: [...new Set(unsupportedCharacters)],
@@ -69,14 +78,15 @@
     const metrics = getMessageMetrics(message);
     const costPerSegment = limits.costPerSegment ?? 0.012;
     const totalSegments =
-      Number.isInteger(recipients) && recipients >= 0
+      metrics.isGsm && Number.isInteger(recipients) && recipients >= 0
         ? recipients * metrics.segments
         : null;
     const estimatedCostUsd =
-      totalSegments === null ? null : totalSegments * costPerSegment;
+      !totalSegments ? totalSegments :
+        Math.ceil((totalSegments * costPerSegment - Number.EPSILON) * 100) / 100;
     const errors = [];
 
-    if (!message) {
+    if (!message.trim()) {
       errors.push("Enter a message before continuing.");
     }
     if (recipients === 0) {
@@ -94,8 +104,9 @@
       );
     }
 
-    if (metrics.segments > (limits.maxSegmentsPerRecipient ?? 1)) {
-      errors.push("The message must fit in one SMS segment.");
+    const maxSegments = limits.maxSegmentsPerRecipient ?? 10;
+    if (metrics.segments > maxSegments) {
+      errors.push(`The message exceeds the limit of ${maxSegments} SMS segments per recipient.`);
     }
 
     if (
@@ -119,7 +130,7 @@
         errors.length === 0 && Number.isInteger(recipients) && recipients >= 0,
       metrics,
       recipients,
-      segmentsPerRecipient: metrics.segments,
+      segmentsPerRecipient: metrics.isGsm ? metrics.segments : null,
       totalSegments,
     };
   }

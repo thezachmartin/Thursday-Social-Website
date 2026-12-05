@@ -18,12 +18,14 @@ const segmentCount = document.querySelector("#segment-count");
 const remainingCount = document.querySelector("#remaining-count");
 const segmentProgress = document.querySelector("#segment-progress");
 const segmentUsage = document.querySelector("#segment-usage");
+const segmentLabel = document.querySelector("#segment-label");
 const encodingBadge = document.querySelector("#encoding-badge");
 const messageError = document.querySelector("#message-error");
 const reviewButton = document.querySelector("#review-message");
 const estimatedCost = document.querySelector("#estimated-cost");
 const costSubscribers = document.querySelector("#cost-subscribers");
 const costSegments = document.querySelector("#cost-segments");
+const costTotalSegments = document.querySelector("#cost-total-segments");
 const confirmationDialog = document.querySelector("#confirmation-dialog");
 const confirmationMessage = document.querySelector("#confirmation-message");
 const confirmationRecipients = document.querySelector("#confirmation-recipients");
@@ -60,7 +62,7 @@ const limits = {
   costPerSegment: composerConfig.costPerSegment ?? 0.012,
   maxEstimatedCostUsd: composerConfig.maxEstimatedCostUsd ?? 250,
   maxRecipients: composerConfig.maxRecipients ?? 10000,
-  maxSegmentsPerRecipient: composerConfig.maxSegmentsPerRecipient ?? 1,
+  maxSegmentsPerRecipient: composerConfig.maxSegmentsPerRecipient ?? 10,
 };
 const pollIntervalMs = composerConfig.pollIntervalMs ?? 3000;
 const isLocalMockPreview =
@@ -164,20 +166,21 @@ function updateComposer() {
     limits,
   );
   const { metrics } = currentEstimate;
-  const progress = Math.min((metrics.septets / 160) * 100, 100);
+  const used = metrics.capacity - metrics.remaining;
 
   characterCount.textContent = formatNumber(metrics.characters);
   messageCharacterCount.textContent = formatNumber(metrics.characters);
-  segmentCount.textContent = formatNumber(metrics.segments);
+  segmentCount.textContent = formatNumber(currentEstimate.segmentsPerRecipient);
   remainingCount.textContent = metrics.isGsm ? formatNumber(metrics.remaining) : "—";
-  segmentProgress.style.width = `${Number.isFinite(progress) ? progress : 0}%`;
+  segmentLabel.textContent = metrics.isGsm ? `Segment ${metrics.segments || 1}` : "Segment —";
+  segmentProgress.style.width = `${metrics.isGsm ? used / metrics.capacity * 100 : 0}%`;
   segmentUsage.textContent = metrics.isGsm
-    ? `${formatNumber(metrics.characters)} / 160 characters`
+    ? `${used} / ${metrics.capacity} septets`
     : "Unsupported GSM-7 characters";
   encodingBadge.textContent = metrics.isGsm ? "GSM-7" : "Unsupported";
   encodingBadge.dataset.encoding = metrics.isGsm ? "gsm" : "unicode";
   messageForm.dataset.invalid = String(!metrics.isGsm);
-  messageForm.dataset.overLimit = String(metrics.segments > 1);
+  messageForm.dataset.overLimit = String(metrics.segments > limits.maxSegmentsPerRecipient);
   messageError.textContent =
     (messageBody.value ? currentEstimate.errors[0] : null) ??
     (!canSubmitBroadcast && messageBody.value
@@ -192,6 +195,7 @@ function updateComposer() {
     Boolean(countController) || !core.canStartBroadcast(currentJobStatus);
   costSubscribers.textContent = formatNumber(activeSubscriberCount);
   costSegments.textContent = formatNumber(currentEstimate.segmentsPerRecipient);
+  costTotalSegments.textContent = formatNumber(currentEstimate.totalSegments);
   estimatedCost.textContent = formatCurrency(currentEstimate.estimatedCostUsd);
 }
 
