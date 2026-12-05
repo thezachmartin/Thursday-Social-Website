@@ -1,5 +1,6 @@
 .admin-page {
   display: grid;
+  min-height: 100svh;
   background:
     linear-gradient(rgb(0 35 5 / 18%), rgb(0 24 3 / 35%)),
     radial-gradient(circle at center, transparent 20%, rgb(0 24 3 / 42%)),
