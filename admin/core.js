@@ -26,6 +26,7 @@
   ]);
   const ATTEMPT_STORAGE_KEY = "thursday-social-admin-broadcast-attempt";
   const JOB_STORAGE_KEY = "thursday-social-admin-current-job";
+  const SANTA_CRAWL = "evt-8km4LkQ0dnO365z";
 
   class AdminApiError extends Error {
     constructor(message, status, code = "") {
@@ -77,6 +78,9 @@
 
     if (!message) {
       errors.push("Enter a message before continuing.");
+    }
+    if (recipients === 0) {
+      errors.push("This audience has no eligible recipients.");
     }
 
     if (!metrics.isGsm) {
@@ -188,6 +192,14 @@
   }
 
   function createAdminApi(fetchImplementation, endpoints) {
+    function audienceEndpoint(audience, route, mainEndpoint) {
+      if (audience === "main") return mainEndpoint;
+      if (audience === SANTA_CRAWL && endpoints.events) {
+        return `${endpoints.events}/${audience}/${route}`;
+      }
+      throw new AdminApiError("This broadcast audience is unavailable.", 400);
+    }
+
     function request(url, jwt, options = {}) {
       return fetchImplementation(url, {
         ...options,
@@ -200,8 +212,10 @@
     }
 
     return {
-      async getActiveCount(jwt, options = {}) {
-        const body = await request(endpoints.activeCount, jwt, options);
+      async getActiveCount(jwt, { audience = "main", signal } = {}) {
+        const body = await request(
+          audienceEndpoint(audience, "active-count", endpoints.activeCount), jwt, { signal },
+        );
 
         if (!Number.isInteger(body?.count) || body.count < 0) {
           throw new AdminApiError("The service returned an invalid count.", 200);
@@ -225,8 +239,8 @@
         });
       },
 
-      submitBroadcast(jwt, message, idempotencyKey) {
-        return request(endpoints.sendMessages, jwt, {
+      async submitBroadcast(jwt, message, idempotencyKey, audience = "main") {
+        return request(audienceEndpoint(audience, "sendMessages", endpoints.sendMessages), jwt, {
           method: "POST",
           body: JSON.stringify({ message, idempotencyKey }),
         });
@@ -234,9 +248,10 @@
     };
   }
 
-  function createAttemptStore(storage, randomUUID) {
+  function createAttemptStore(storage, randomUUID, audience = "main") {
+    const key = audience === "main" ? ATTEMPT_STORAGE_KEY : `${ATTEMPT_STORAGE_KEY}:${audience}`;
     function read() {
-      const serialized = storage.getItem(ATTEMPT_STORAGE_KEY);
+      const serialized = storage.getItem(key);
       if (!serialized) return null;
 
       try {
@@ -246,7 +261,7 @@
           ? attempt
           : null;
       } catch {
-        storage.removeItem(ATTEMPT_STORAGE_KEY);
+        storage.removeItem(key);
         return null;
       }
     }
@@ -257,12 +272,12 @@
         if (existing?.message === message) return existing;
 
         const attempt = { message, idempotencyKey: randomUUID() };
-        storage.setItem(ATTEMPT_STORAGE_KEY, JSON.stringify(attempt));
+        storage.setItem(key, JSON.stringify(attempt));
         return attempt;
       },
 
       clear() {
-        storage.removeItem(ATTEMPT_STORAGE_KEY);
+        storage.removeItem(key);
       },
 
       getForMessage(message) {
@@ -299,23 +314,24 @@
         }
       },
 
-      review(message, estimate) {
-        pending = { estimate, message };
+      review(message, estimate, audience) {
+        pending = { estimate, message, audience };
         return pending;
       },
     };
   }
 
-  function createJobStore(storage) {
+  function createJobStore(storage, audience = "main") {
+    const key = audience === "main" ? JOB_STORAGE_KEY : `${JOB_STORAGE_KEY}:${audience}`;
     return {
       clear() {
-        storage.removeItem(JOB_STORAGE_KEY);
+        storage.removeItem(key);
       },
       get() {
-        return storage.getItem(JOB_STORAGE_KEY);
+        return storage.getItem(key);
       },
       save(jobId) {
-        storage.setItem(JOB_STORAGE_KEY, jobId);
+        storage.setItem(key, jobId);
       },
     };
   }
@@ -347,6 +363,7 @@
     AdminApiError,
     ATTEMPT_STORAGE_KEY,
     JOB_STORAGE_KEY,
+    SANTA_CRAWL,
     TERMINAL_JOB_STATUSES,
     canStartBroadcast,
     createAdminApi,
