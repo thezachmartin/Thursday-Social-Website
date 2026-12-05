@@ -70,11 +70,14 @@ async function syncUntilCount(element, calls) {
   const sync = calls.at(-1);
   assert.equal(sync.url, `${eventRoute}/sync`);
   assert.equal(sync.options.method, "POST");
+  assert.equal(sync.options.body, undefined);
   assert.equal(sync.options.headers.Authorization, "test-jwt");
   sync.reply(200, syncResult);
   await settle();
   const count = calls.at(-1);
   assert.equal(count.url, `${eventRoute}/active-count`);
+  assert.equal(count.options.method ?? "GET", "GET");
+  assert.equal(count.options.headers.Authorization, "test-jwt");
   assert.equal(element("#review-message").disabled, true);
   return count;
 }
@@ -84,7 +87,7 @@ test("only a completed manual sync for the current selection can trigger an even
   choose(event);
   element("#refresh-estimate").fire("click");
   assert.equal(calls.length, 1);
-  for (const [status, body] of [[503, {}], [202, syncResult], [200, { synced: 42 }]]) {
+  for (const [status, body] of [[409, {}], [503, {}], [202, syncResult], [200, { synced: 42 }]]) {
     element("#sync-event").fire("click");
     const length = calls.length;
     calls.at(-1).reply(status, body);
@@ -179,6 +182,8 @@ test("confirmation, uncertain retries and job progress belong to the selected au
   calls.at(-1).reply(202, { jobId: "event-job", status: "queued" });
   await retry;
   assert.equal(calls.at(-1).url, "/admin/jobs/event-job");
+  assert.equal(calls.at(-1).options.method ?? "GET", "GET");
+  assert.equal(calls.at(-1).options.headers.Authorization, "test-jwt");
   calls.at(-1).reply(200, { jobId: "event-job", status: "completed" });
   await settle();
   assert.equal(element("#review-message").disabled, true);
