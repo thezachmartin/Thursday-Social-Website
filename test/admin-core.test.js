@@ -60,6 +60,31 @@ test("rejects smart quotes and unsupported GSM characters", () => {
   assert.match(emoji.errors[0], /GSM-7/);
 });
 
+test("packs single and concatenated GSM-7 segments without splitting escape pairs", () => {
+  for (const [message, segments, remaining] of [
+    ["", 0, 160], ["a".repeat(160), 1, 0], ["a".repeat(161), 2, 145],
+    ["a".repeat(306), 2, 0], ["a".repeat(307), 3, 152],
+    ["^".repeat(80), 1, 0], ["^".repeat(81), 2, 143],
+    ["a".repeat(152) + "€" + "a".repeat(152), 3, 152],
+  ]) {
+    const metrics = getMessageMetrics(message);
+    assert.equal(metrics.segments, segments);
+    assert.equal(metrics.remaining, remaining);
+  }
+});
+
+test("multipart estimates enforce the segment, recipient and spend limits", () => {
+  const message = "a".repeat(307);
+  const estimate = estimateBroadcast(message, 6944);
+  assert.equal(estimate.isValid, true);
+  assert.equal(estimate.totalSegments, 20832);
+  assert.equal(estimate.estimatedCostUsd, 249.99);
+  assert.match(estimateBroadcast(message, 6945).errors.join(), /\$250/);
+  assert.match(estimateBroadcast("a".repeat(161), 10001).errors.join(), /recipient limit/);
+  assert.equal(estimateBroadcast("a".repeat(1530), 1).isValid, true);
+  assert.match(estimateBroadcast("a".repeat(1531), 1).errors.join(), /10 SMS segments/);
+});
+
 test("requires a valid admins Cognito session", () => {
   const session = (valid, groups) => ({
     isValid: () => valid,

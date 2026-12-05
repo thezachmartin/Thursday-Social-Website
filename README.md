@@ -62,8 +62,12 @@ Administrators sign in through Cognito `USER_SRP_AUTH`. The portal restores the
 Cognito session from session storage, requires membership in the `admins` group,
 and sends the Cognito ID token in every admin API request.
 
-The composer preserves the entered text exactly and accepts only GSM-7 content
-that fits in one segment. Choose **Main subscribers** (default) or **Santa Crawl**
+The composer preserves the entered text exactly and accepts GSM-7 messages up to
+10 segments per recipient. A single segment holds 160 septets; longer messages
+use 153 per segment. Extension characters such as `^` and `€` need two septets
+in the same segment. The composer and confirmation show segments per recipient,
+total billable segments, and estimated cost rounded up to the cent.
+Choose **Main subscribers** (default) or **Santa Crawl**
 (`evt-8km4LkQ0dnO365z`) to see the eligible recipient count and estimated cost.
 For Santa Crawl, select **Sync Santa Crawl guest list** before each send. Only
 after the sync succeeds does the portal fetch the eligible count; the number
@@ -72,6 +76,14 @@ requires a fresh sync before reviewing another Santa Crawl send. Empty
 or unavailable audiences cannot send; there is no fallback to the main list.
 The backend handles guest sync and eligibility; the browser receives only an
 aggregate count. Review the exact message, audience, and cost before confirming.
+
+**Backend prerequisite for production:** Both send routes still receive one
+`{ message, idempotencyKey }` request for the whole text. In the `Thursday-Social`
+backend, `infrastructure/lib/mvp-stack.ts` defaults `MAX_SEGMENTS_PER_RECIPIENT`
+to 1, and `shared/broadcast.ts` rejects messages exceeding that cap. Set the
+backend cap to match the composer and update backend segment counting to keep
+GSM extension pairs together before enabling multipart sends in production.
+The browser does not split or retry rejected messages as separate broadcasts.
 
 Only explicitly allowlisted HTTPS production hosts can confirm and submit.
 Localhost, `file://`, LAN, test, and staging previews can validate and estimate

@@ -99,7 +99,7 @@
                 required
               ></textarea>
               <div class="message-meta">
-                <span id="message-guidance">GSM-7 messages cost less to send.</span>
+                <span id="message-guidance">GSM-7 only. Longer texts are billed per segment.</span>
                 <span><strong id="character-count">0</strong> characters</span>
               </div>
             </div>
@@ -114,7 +114,7 @@
                 <strong id="segment-count">0</strong>
               </div>
               <div class="message-stat">
-                <span>Remaining</span>
+                <span>Septets left in segment</span>
                 <strong id="remaining-count">160</strong>
               </div>
             </div>
@@ -124,7 +124,7 @@
             </div>
             <div class="segment-caption">
               <span id="segment-label">Segment 1</span>
-              <span id="segment-usage">0 / 160 characters</span>
+              <span id="segment-usage">0 / 160 septets</span>
             </div>
 
             <p id="message-error" class="composer-error" role="status" aria-live="polite"></p>
@@ -169,7 +169,8 @@
                 <span>$0.012 per segment</span>
               </div>
               <p class="cost-disclaimer">
-                Estimate only. Actual carrier costs may vary.
+                <strong id="cost-total-segments">—</strong> total billable segments.
+                Actual carrier costs may vary.
               </p>
             </div>
 
