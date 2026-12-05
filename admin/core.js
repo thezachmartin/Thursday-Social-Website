@@ -200,7 +200,7 @@
       throw new AdminApiError("This broadcast audience is unavailable.", 400);
     }
 
-    function request(url, jwt, options = {}) {
+    function request(url, jwt, options = {}, expectedStatus) {
       return fetchImplementation(url, {
         ...options,
         headers: {
@@ -208,10 +208,30 @@
           ...(options.body ? { "Content-Type": "application/json" } : {}),
           ...options.headers,
         },
-      }).then(readResponse);
+      }).then(async (response) => {
+        const body = await readResponse(response);
+        if (expectedStatus && response.status !== expectedStatus) {
+          throw new AdminApiError("The service did not confirm completion.", response.status);
+        }
+        return body;
+      });
     }
 
     return {
+      async syncEvent(jwt, audience, signal) {
+        if (audience !== SANTA_CRAWL) {
+          throw new AdminApiError("This event cannot be synced.", 400);
+        }
+        const body = await request(audienceEndpoint(audience, "sync"), jwt, {
+          method: "POST", signal,
+        }, 200);
+        if (!Number.isInteger(body?.synced) || body.synced < 0 ||
+            typeof body.syncedAt !== "string" || !body.syncedAt.trim()) {
+          throw new AdminApiError("The service returned an invalid sync result.", 200);
+        }
+        return body;
+      },
+
       async getActiveCount(jwt, { audience = "main", signal } = {}) {
         const body = await request(
           audienceEndpoint(audience, "active-count", endpoints.activeCount), jwt, { signal },

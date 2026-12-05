@@ -41,7 +41,8 @@ Public browser configuration lives in `config.js`:
   `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/active-count`
 - Broadcast submission:
   `POST https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/sendMessages`
-- Event audiences use `GET /admin/events/{eventId}/active-count` and
+- Event audiences use `POST /admin/events/{eventId}/sync`,
+  `GET /admin/events/{eventId}/active-count`, and
   `POST /admin/events/{eventId}/sendMessages` on the same API stage. Both
   audiences use the same job progress endpoint.
 - Job progress:
@@ -64,7 +65,10 @@ and sends the Cognito ID token in every admin API request.
 The composer preserves the entered text exactly and accepts only GSM-7 content
 that fits in one segment. Choose **Main subscribers** (default) or **Santa Crawl**
 (`evt-8km4LkQ0dnO365z`) to see the eligible recipient count and estimated cost.
-Changing audiences clears the estimate until the new count is available. Empty
+For Santa Crawl, select **Sync Santa Crawl guest list** before each send. Only
+after the sync succeeds does the portal fetch the eligible count; the number
+synced is not the recipient count. Switching away or submitting a broadcast
+requires a fresh sync before reviewing another Santa Crawl send. Empty
 or unavailable audiences cannot send; there is no fallback to the main list.
 The backend handles guest sync and eligibility; the browser receives only an
 aggregate count. Review the exact message, audience, and cost before confirming.

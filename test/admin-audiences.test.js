@@ -63,22 +63,58 @@ function dashboard() {
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const event = core.SANTA_CRAWL;
 const eventRoute = `/admin/events/${event}`;
+const syncResult = { synced: 42, syncedAt: "2026-12-05T15:00:00Z" };
+
+async function syncUntilCount(element, calls) {
+  element("#sync-event").fire("click");
+  const sync = calls.at(-1);
+  assert.equal(sync.url, `${eventRoute}/sync`);
+  assert.equal(sync.options.method, "POST");
+  assert.equal(sync.options.headers.Authorization, "test-jwt");
+  sync.reply(200, syncResult);
+  await settle();
+  const count = calls.at(-1);
+  assert.equal(count.url, `${eventRoute}/active-count`);
+  assert.equal(element("#review-message").disabled, true);
+  return count;
+}
+
+test("only a completed manual sync for the current selection can trigger an event count", async () => {
+  const { calls, choose, element } = dashboard();
+  choose(event);
+  element("#refresh-estimate").fire("click");
+  assert.equal(calls.length, 1);
+  for (const [status, body] of [[503, {}], [202, syncResult], [200, { synced: 42 }]]) {
+    element("#sync-event").fire("click");
+    const length = calls.length;
+    calls.at(-1).reply(status, body);
+    await settle();
+    assert.equal(calls.length, length);
+    assert.equal(element("#review-message").disabled, true);
+  }
+  element("#sync-event").fire("click");
+  const stale = calls.at(-1);
+  choose("main");
+  choose(event);
+  const length = calls.length;
+  stale.reply(200, syncResult);
+  await settle();
+  assert.equal(calls.length, length);
+  assert.equal(element("#review-message").disabled, true);
+});
 
 test("stale, unavailable, empty and unknown audiences cannot authorize a send", async () => {
   const { calls, choose, element } = dashboard();
   choose(event);
   assert.equal(calls[0].url, "/admin/active-count");
-  assert.equal(calls[1].url, `${eventRoute}/active-count`);
-  assert.equal(calls[1].options.headers.Authorization, "test-jwt");
-  calls[1].reply(404, {});
+  (await syncUntilCount(element, calls)).reply(404, {});
   calls[0].reply(200, { count: 100 });
   await settle();
   assert.equal(element("#active-count").textContent, "—");
   assert.equal(element("#estimated-cost").textContent, "—");
   assert.match(element("#count-status").textContent, /unavailable/);
 
-  element("#refresh-estimate").fire("click");
-  calls[2].reply(200, { count: 0 });
+  (await syncUntilCount(element, calls)).reply(200, { count: 0 });
   await settle();
   assert.equal(element("#active-count").textContent, "0");
   assert.equal(element("#review-message").disabled, true);
@@ -88,7 +124,7 @@ test("stale, unavailable, empty and unknown audiences cannot authorize a send", 
   await settle();
   assert.equal(element("#review-message").disabled, true);
   await element("#confirm-send").fire("click");
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 5);
 });
 
 test("confirmation, uncertain retries and job progress belong to the selected audience", async () => {
@@ -103,8 +139,8 @@ test("confirmation, uncertain retries and job progress belong to the selected au
   assert.equal(element("#estimated-cost").textContent, "—");
   assert.ok(!element("#confirmation-dialog").open);
   await confirm();
-  assert.equal(calls.length, 2);
-  calls[1].reply(200, { count: 25 });
+  assert.equal(calls.length, 1);
+  (await syncUntilCount(element, calls)).reply(200, { count: 25 });
   await settle();
   review();
   assert.equal(element("#confirm-send").textContent, "Send to Santa Crawl");
@@ -118,6 +154,8 @@ test("confirmation, uncertain retries and job progress belong to the selected au
   assert.deepEqual(JSON.parse(eventSend.options.body), { message: "Meet here", idempotencyKey: "key-1" });
   eventSend.reply(503, {});
   await first;
+  assert.equal(element("#review-message").disabled, true);
+  assert.equal(element("#active-count").textContent, "—");
 
   choose("main");
   calls.at(-1).reply(200, { count: 100 });
@@ -131,7 +169,7 @@ test("confirmation, uncertain retries and job progress belong to the selected au
   const mainPoll = calls.at(-1);
   assert.equal(mainPoll.url, "/admin/jobs/main-job");
   choose(event);
-  calls.at(-1).reply(200, { count: 25 });
+  (await syncUntilCount(element, calls)).reply(200, { count: 25 });
   mainPoll.reply(200, { jobId: "main-job", status: "sending" });
   await settle();
   assert.equal(element("#job-panel").hidden, true);
@@ -141,6 +179,10 @@ test("confirmation, uncertain retries and job progress belong to the selected au
   calls.at(-1).reply(202, { jobId: "event-job", status: "queued" });
   await retry;
   assert.equal(calls.at(-1).url, "/admin/jobs/event-job");
+  calls.at(-1).reply(200, { jobId: "event-job", status: "completed" });
+  await settle();
+  assert.equal(element("#review-message").disabled, true);
+  assert.equal(element("#sync-event").disabled, false);
   choose("main");
   assert.equal(calls.at(-1).url, "/admin/jobs/main-job");
 });

@@ -6,6 +6,7 @@ const loginForm = document.querySelector("#login-form");
 const loginStatus = document.querySelector("#login-status");
 const signOutButton = document.querySelector("#sign-out");
 const refreshEstimateButton = document.querySelector("#refresh-estimate");
+const syncEventButton = document.querySelector("#sync-event");
 const activeCount = document.querySelector("#active-count");
 const countStatus = document.querySelector("#count-status");
 const messageForm = document.querySelector("#message-form");
@@ -187,17 +188,32 @@ function updateComposer() {
     submissionInProgress ||
     !canSubmitBroadcast ||
     !core.canStartBroadcast(currentJobStatus);
+  syncEventButton.disabled = !canSubmitBroadcast || submissionInProgress ||
+    Boolean(countController) || !core.canStartBroadcast(currentJobStatus);
   costSubscribers.textContent = formatNumber(activeSubscriberCount);
   costSegments.textContent = formatNumber(currentEstimate.segmentsPerRecipient);
   estimatedCost.textContent = formatCurrency(currentEstimate.estimatedCostUsd);
 }
 
-async function loadActiveCount() {
+function invalidateCount() {
   cancelReview();
   countController?.abort();
+  countController = null;
   activeSubscriberCount = null;
   activeCount.textContent = "—";
   updateComposer();
+}
+
+async function loadActiveCount(syncEvent = false) {
+  const eventSelected = audience === core.SANTA_CRAWL;
+  if (syncEvent && (!eventSelected || syncEventButton.disabled)) return;
+  invalidateCount();
+  refreshEstimateButton.hidden = eventSelected;
+  syncEventButton.hidden = !eventSelected;
+  if (eventSelected && !syncEvent) {
+    countStatus.textContent = "Sync the Santa Crawl guest list before reviewing a broadcast.";
+    return;
+  }
   const label = audienceSelect.selectedOptions[0]?.textContent ?? "Unknown audience";
   if (isLocalMockPreview) {
     activeSubscriberCount = audience === "main" ? 100 : audience === core.SANTA_CRAWL ? 24 : null;
@@ -211,10 +227,16 @@ async function loadActiveCount() {
 
   const controller = new AbortController();
   countController = controller;
-  countStatus.textContent = `Refreshing count for ${label}…`;
   refreshEstimateButton.disabled = true;
+  syncEventButton.disabled = true;
 
   try {
+    if (eventSelected) {
+      countStatus.textContent = `Syncing the ${label} guest list…`;
+      await api.syncEvent(currentJwt, audience, controller.signal);
+      if (countController !== controller) return;
+    }
+    countStatus.textContent = `Refreshing count for ${label}…`;
     const count = await api.getActiveCount(currentJwt, {
       audience, signal: controller.signal,
     });
@@ -520,7 +542,8 @@ async function submitConfirmedBroadcast(confirmed) {
     audienceSelect.disabled = false;
     confirmSendButton.disabled = false;
     cancelSendButton.disabled = false;
-    updateComposer();
+    if (confirmed.audience === core.SANTA_CRAWL) loadActiveCount();
+    else updateComposer();
     if (submissionError) handleApiError(submissionError, messageError);
   }
 }
@@ -595,7 +618,8 @@ messageBody.addEventListener("input", () => {
   updateComposer();
 });
 audienceSelect.addEventListener("change", selectAudience);
-refreshEstimateButton.addEventListener("click", loadActiveCount);
+refreshEstimateButton.addEventListener("click", () => loadActiveCount());
+syncEventButton.addEventListener("click", () => loadActiveCount(true));
 confirmSendButton.addEventListener("click", () => confirmationGate.confirm());
 cancelSendButton.addEventListener("click", cancelReview);
 confirmationDialog.addEventListener("cancel", (event) => {
