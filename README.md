@@ -20,9 +20,9 @@ Logo size and spacing adapt to screen height, with a two-column layout on short
 landscape screens. The form and confirmation share the same viewport, independently
 of the taller background layer.
 
-The homepage stylesheet URL in `index.html` includes a version query so returning
-visitors fetch the updated mobile layout and smaller logo. Bump this version when
-changing `styles.css` to avoid reusing a cached stylesheet after deployment.
+The shared stylesheet URL in `index.html` and `admin/index.html` includes a
+version query. Bump it in both places when changing `styles.css` so returning
+visitors fetch the updated layout.
 
 `assets/background-poster.jpg` provides a still-image fallback while loading,
 when playback is unavailable, or when JavaScript is disabled. Visitors who prefer
@@ -50,6 +50,9 @@ AWS IAM credentials, Cognito client secrets, Twilio credentials, or other secret
 to this repository.
 
 ## Admin workflow
+
+Unlike the single-screen signup page, the admin dashboard scrolls with the
+document so the review controls and broadcast progress remain reachable.
 
 Administrators sign in through Cognito `USER_SRP_AUTH`. The portal restores the
 Cognito session from session storage, requires membership in the `admins` group,

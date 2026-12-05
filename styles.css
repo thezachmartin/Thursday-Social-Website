@@ -9,19 +9,22 @@
   box-sizing: border-box;
 }
 
-html {
+.signup-page {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
 body {
+  margin: 0;
+}
+
+.signup-page body {
   /* iOS can still scroll the document with overflow: hidden alone. */
   position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   height: 100svh;
-  margin: 0;
   overflow: hidden;
 }
 
