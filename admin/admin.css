@@ -66,8 +66,18 @@
 .admin-header {
   display: flex;
   gap: 1rem;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+.admin-header h1.admin-kicker {
+  margin: 0;
+  color: #bd2b19;
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
 }
 
 #sign-out {
