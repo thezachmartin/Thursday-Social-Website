@@ -236,16 +236,23 @@
         }
         const body = await request(endpoints.audiences, jwt, { signal });
         const audiences = body?.audiences;
-        const valid = Array.isArray(audiences) && audiences.length > 0 &&
-          audiences.every((item) =>
-            typeof item?.id === "string" && item.id.trim() &&
-            typeof item.label === "string" && item.label.trim() &&
-            typeof item.requiresSync === "boolean") &&
-          new Set(audiences.map((item) => item.id)).size === audiences.length;
-        if (!valid) {
+        if (!Array.isArray(audiences)) {
           throw new AdminApiError("The service returned an invalid audience list.", 200);
         }
-        return audiences.map(({ id, label, requiresSync }) => ({ id, label, requiresSync }));
+        // Drop only the bad entries. Never guess a missing sync flag or which
+        // duplicate id is right: either could bypass the sync requirement.
+        const usable = audiences.filter((item) =>
+          typeof item?.id === "string" && item.id.trim() &&
+          typeof item.label === "string" && item.label.trim() &&
+          typeof item.requiresSync === "boolean" &&
+          audiences.filter((other) => other?.id === item.id).length === 1);
+        if (!usable.length) {
+          throw new AdminApiError("The service returned an invalid audience list.", 200);
+        }
+        if (usable.length < audiences.length) {
+          console.warn(`Ignored ${audiences.length - usable.length} misconfigured broadcast audience(s).`);
+        }
+        return usable.map(({ id, label, requiresSync }) => ({ id, label, requiresSync }));
       },
 
       async syncAudience(jwt, audience, signal) {

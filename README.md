@@ -39,7 +39,9 @@ Public browser configuration lives in `config.js`:
 - Cognito web client: `7g5h92qh2k10tv7edrnsqlk50n`
 - Audience list (`adminAudiencesEndpoint`):
   `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/audiences`
-  returns `{ audiences: [{ id, label, requiresSync }] }` in display order.
+  returns `{ audiences: [{ id, label, requiresSync }] }` in display order. The
+  `main` audience is selected by default. Entries with missing fields or a
+  repeated `id` are left out; the rest stay usable.
 - Every audience, including the main list, uses
   `GET /admin/audiences/{id}/active-count` and
   `POST /admin/audiences/{id}/sendMessages` on the same API stage. Audiences with
@@ -113,6 +115,10 @@ retry key and current job ID are stored separately for each audience. Selecting
 an audience resumes polling its saved job, including after a refresh. Completed or
 failed results remain until the administrator dismisses them or confirms another
 broadcast.
+
+After changing `config.js`, `admin/core.js`, or `admin/admin.js`, update that
+script's `?v=` hash in `admin/index.html` so browsers do not pair the new page with
+an old cached script. `npm test` fails and prints the correct value if it is stale.
 
 Run `npm test` for the mocked admin integration tests. Tests use only local mock
 URLs and never call the production broadcast endpoint.
