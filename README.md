@@ -3,6 +3,82 @@
 The static site is deployed with GitHub Pages. The subscriber signup is at `/`,
 and the authenticated SMS broadcast portal is at `/admin/`.
 
+## Custom domains
+
+The site's main address is `https://www.thursdaysocialclub.com`.
+`thursdaysocialclub.com` redirects to it through GitHub Pages, and
+`beltlinesocialclub.com` / `www.beltlinesocialclub.com` forward to it through
+Namecheap. All page and asset paths are relative, so the site works at the
+domain root. Once the custom domain is set, GitHub redirects
+`https://thezachmartin.github.io/Thursday-Social-Website/` to it.
+
+**Prerequisite:** the backend API's CORS settings must allow
+`https://www.thursdaysocialclub.com`, or signup and admin requests from the new
+domain will fail. That change lives in the `Thursday-Social` backend repository.
+
+### 1. Namecheap DNS for thursdaysocialclub.com
+
+In Namecheap, open **Domain List > thursdaysocialclub.com > Manage > Advanced DNS**.
+Delete any default parking records (such as a `CNAME` for `www` to
+`parkingpage.namecheap.com` or a `URL Redirect Record` for `@`), then add:
+
+| Type | Host | Value |
+|---|---|---|
+| A Record | `@` | `185.199.108.153` |
+| A Record | `@` | `185.199.109.153` |
+| A Record | `@` | `185.199.110.153` |
+| A Record | `@` | `185.199.111.153` |
+| AAAA Record | `@` | `2606:50c0:8000::153` |
+| AAAA Record | `@` | `2606:50c0:8001::153` |
+| AAAA Record | `@` | `2606:50c0:8002::153` |
+| AAAA Record | `@` | `2606:50c0:8003::153` |
+| CNAME Record | `www` | `thezachmartin.github.io.` |
+
+Use **Automatic** TTL. The AAAA records are optional IPv6 support. Do not add
+wildcard (`*`) records.
+
+### 2. GitHub Pages settings
+
+1. In **Settings > Pages**, enter `www.thursdaysocialclub.com` under
+   **Custom domain** and click **Save**. This site deploys with a GitHub Actions
+   workflow, so this setting is what takes effect. GitHub ignores the
+   repository's `CNAME` file, which only records the intended domain.
+2. Recommended: verify the domain to prevent takeovers. In your GitHub account
+   **Settings > Pages > Add a domain**, enter `thursdaysocialclub.com`, add the
+   `TXT` record GitHub shows in Namecheap Advanced DNS, then click **Verify**.
+3. Wait for the DNS check to pass and the certificate to be issued (up to 24
+   hours), then select **Enforce HTTPS**.
+
+### 3. Forward beltlinesocialclub.com
+
+In Namecheap, open **Domain List > beltlinesocialclub.com > Manage > Advanced DNS**,
+delete the existing `@` and `www` records, then add:
+
+| Type | Host | Value | Redirect type |
+|---|---|---|---|
+| URL Redirect Record | `@` | `https://www.thursdaysocialclub.com` | Permanent (301) |
+| URL Redirect Record | `www` | `https://www.thursdaysocialclub.com` | Permanent (301) |
+
+**HTTPS limitation:** Namecheap's redirect works when visitors type
+`http://beltlinesocialclub.com` or just `beltlinesocialclub.com`. Namecheap does
+not provide a certificate for the forwarding domain, so visitors who explicitly
+open `https://beltlinesocialclub.com` see a browser security error. Browsers that
+upgrade to HTTPS automatically may also show this error. Supporting HTTPS on
+the forwarded domain requires a redirect service or host that issues certificates
+for it.
+
+### 4. Check the setup
+
+```sh
+dig thursdaysocialclub.com +noall +answer -t A
+dig www.thursdaysocialclub.com +noall +answer
+curl -sI http://beltlinesocialclub.com | grep -i location
+```
+
+Then confirm `https://www.thursdaysocialclub.com`, `https://thursdaysocialclub.com`,
+and `http://beltlinesocialclub.com` all land on the www site. Admin session storage
+is per domain, so administrators sign in again on the new address.
+
 ## Signup background video
 
 The homepage uses `assets/background.mp4`, a muted, looping H.264 video optimized
@@ -47,7 +123,8 @@ Public browser configuration lives in `config.js`:
   audiences use the same job progress endpoint.
 - Job progress:
   `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/jobs/{jobId}`
-- Send-enabled host allowlist: `thezachmartin.github.io` over HTTPS
+- Send-enabled host allowlist: `www.thursdaysocialclub.com` and
+  `thezachmartin.github.io` over HTTPS
 
 These identifiers and HTTPS endpoints are safe frontend configuration. Do not add
 AWS IAM credentials, Cognito client secrets, Twilio credentials, or other secrets
