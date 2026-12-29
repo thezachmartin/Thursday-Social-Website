@@ -1,18 +1,10 @@
 window.THURSDAY_SOCIAL_CONFIG = {
   apiEndpoint:
     "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/signup",
-  activeCountEndpoint:
-    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/active-count",
-  sendMessagesEndpoint:
-    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/sendMessages",
-  testActiveCountEndpoint:
-    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/test/active-count",
-  testSendMessagesEndpoint:
-    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/test/sendMessages",
+  adminAudiencesEndpoint:
+    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/audiences",
   adminJobsEndpoint:
     "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/jobs",
-  adminEventsEndpoint:
-    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/events",
   adminBroadcastHosts: ["www.thursdaysocialclub.com", "thezachmartin.github.io"],
   adminComposer: {
     costPerSegment: 0.012,

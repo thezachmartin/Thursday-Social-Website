@@ -19,7 +19,7 @@
       rel="stylesheet"
     >
     <link rel="stylesheet" href="../styles.css?v=signup-viewport-3">
-    <link rel="stylesheet" href="./admin.css">
+    <link rel="stylesheet" href="./admin.css?v=audiences-1">
   </head>
   <body class="admin-page">
     <main class="admin-shell">
@@ -82,11 +82,7 @@
 
             <div class="message-field">
               <label for="audience">Audience</label>
-              <select id="audience">
-                <option value="main" selected>Main subscribers</option>
-                <option value="evt-8km4LkQ0dnO365z">Santa Crawl</option>
-                <option value="test">Test</option>
-              </select>
+              <select id="audience" disabled></select>
             </div>
 
             <div class="message-field">
@@ -154,7 +150,7 @@
                   Refresh estimate
                 </button>
                 <button id="sync-event" class="text-button" type="button" hidden>
-                  Sync Santa Crawl guest list
+                  Sync guest list
                 </button>
               </div>
             </div>
@@ -218,6 +214,7 @@
           <pre id="confirmation-message" class="confirmation-message"></pre>
         </div>
         <dl class="confirmation-stats">
+          <div class="confirmation-audience"><dt>Audience</dt><dd id="confirmation-audience">—</dd></div>
           <div><dt>Active recipients</dt><dd id="confirmation-recipients">—</dd></div>
           <div><dt>Segments per recipient</dt><dd id="confirmation-segments">—</dd></div>
           <div><dt>Total segments</dt><dd id="confirmation-total-segments">—</dd></div>

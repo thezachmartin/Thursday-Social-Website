@@ -568,6 +568,10 @@
   margin: 1rem 0;
 }
 
+.confirmation-stats .confirmation-audience {
+  grid-column: 1 / -1;
+}
+
 .job-stats div,
 .confirmation-stats div {
   padding: 0.65rem;

@@ -6,7 +6,14 @@ const core = require("../admin/core.js");
 
 // Drive the page handlers with deferred local responses, including responses
 // that arrive after abort. No request leaves the test process.
-function dashboard() {
+const event = "evt-8km4LkQ0dnO365z";
+const audienceList = [
+  { id: "main", label: "Main subscribers", requiresSync: false },
+  { id: event, label: "Santa Crawl", requiresSync: true },
+  { id: "test", label: "Test", requiresSync: false },
+];
+
+async function dashboard({ audiences = audienceList } = {}) {
   const elements = new Map();
   function element(selector) {
     if (!elements.has(selector)) elements.set(selector, {
@@ -14,6 +21,7 @@ function dashboard() {
       addEventListener(name, fn) { this.listeners[name] = fn; },
       fire(name) { return this.listeners[name]({ preventDefault() {} }); },
       setAttribute() {},
+      replaceChildren(...options) { this.options = options; },
       showModal() { this.open = true; },
       close() { this.open = false; },
     });
@@ -22,17 +30,14 @@ function dashboard() {
   const select = element("#audience");
   function choose(value) {
     select.value = value;
-    const labels = { main: "Main subscribers", test: "Test" };
-    select.selectedOptions = [{ textContent: labels[value] ?? "Santa Crawl" }];
     select.listeners.change?.();
   }
-  choose("main");
   const calls = [];
   const storage = new Map();
   let keys = 0;
   const host = "mock.test";
   const context = vm.createContext({
-    document: { querySelector: element }, AbortController,
+    document: { querySelector: element, createElement: () => ({}) }, AbortController,
     localStorage: {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
@@ -44,10 +49,8 @@ function dashboard() {
       clearTimeout() {}, setTimeout() {},
       ThursdaySocialAdminCore: core,
       THURSDAY_SOCIAL_CONFIG: {
-        activeCountEndpoint: "/admin/active-count", sendMessagesEndpoint: "/admin/sendMessages",
-        adminEventsEndpoint: "/admin/events", adminJobsEndpoint: "/admin/jobs", adminBroadcastHosts: [host],
-        testActiveCountEndpoint: "/admin/test/active-count",
-        testSendMessagesEndpoint: "/admin/test/sendMessages",
+        adminAudiencesEndpoint: "/admin/audiences", adminJobsEndpoint: "/admin/jobs",
+        adminBroadcastHosts: [host],
       },
       fetch: (url, options) => new Promise(resolve => calls.push({
         url, options, reply(status, body) {
@@ -58,14 +61,21 @@ function dashboard() {
   });
   vm.runInContext(readFileSync(require.resolve("../admin/admin.js"), "utf8"), context);
   vm.runInContext('showAdmin(null, "test-jwt")', context);
+  const list = calls.shift();
+  assert.equal(list.url, "/admin/audiences");
+  assert.equal(list.options.method ?? "GET", "GET");
+  assert.equal(list.options.headers.Authorization, "test-jwt");
   element("#message-body").value = "Meet here";
   element("#message-body").fire("input");
-  return { element, choose, calls };
+  if (audiences) {
+    list.reply(200, { audiences });
+    await settle();
+  }
+  return { element, choose, calls, list };
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
-const event = core.SANTA_CRAWL;
-const eventRoute = `/admin/events/${event}`;
+const eventRoute = `/admin/audiences/${event}`;
 const syncResult = { synced: 42, syncedAt: "2026-12-05T15:00:00Z" };
 
 async function syncUntilCount(element, calls) {
@@ -86,7 +96,7 @@ async function syncUntilCount(element, calls) {
 }
 
 test("only a completed manual sync for the current selection can trigger an event count", async () => {
-  const { calls, choose, element } = dashboard();
+  const { calls, choose, element } = await dashboard();
   choose(event);
   element("#refresh-estimate").fire("click");
   assert.equal(calls.length, 1);
@@ -110,9 +120,9 @@ test("only a completed manual sync for the current selection can trigger an even
 });
 
 test("stale, unavailable, empty and unknown audiences cannot authorize a send", async () => {
-  const { calls, choose, element } = dashboard();
+  const { calls, choose, element } = await dashboard();
   choose(event);
-  assert.equal(calls[0].url, "/admin/active-count");
+  assert.equal(calls[0].url, "/admin/audiences/main/active-count");
   (await syncUntilCount(element, calls)).reply(404, {});
   calls[0].reply(200, { count: 100 });
   await settle();
@@ -134,7 +144,7 @@ test("stale, unavailable, empty and unknown audiences cannot authorize a send", 
 });
 
 test("confirmation, uncertain retries and job progress belong to the selected audience", async () => {
-  const { calls, choose, element } = dashboard();
+  const { calls, choose, element } = await dashboard();
   const review = () => element("#message-form").fire("submit");
   const confirm = () => element("#confirm-send").fire("click");
   calls[0].reply(200, { count: 100 });
@@ -180,7 +190,7 @@ test("confirmation, uncertain retries and job progress belong to the selected au
   await settle();
   review();
   const main = confirm();
-  assert.equal(calls.at(-1).url, "/admin/sendMessages");
+  assert.equal(calls.at(-1).url, "/admin/audiences/main/sendMessages");
   assert.equal(JSON.parse(calls.at(-1).options.body).idempotencyKey, "key-2");
   calls.at(-1).reply(202, { jobId: "main-job", status: "queued" });
   await main;
@@ -208,14 +218,14 @@ test("confirmation, uncertain retries and job progress belong to the selected au
 });
 
 test("the Test audience counts, confirms and sends without a sync step", async () => {
-  const { calls, choose, element } = dashboard();
+  const { calls, choose, element } = await dashboard();
   calls[0].reply(200, { count: 100 });
   await settle();
   choose("test");
   assert.equal(element("#sync-event").hidden, true);
   assert.equal(element("#refresh-estimate").hidden, false);
   const count = calls.at(-1);
-  assert.equal(count.url, "/admin/test/active-count");
+  assert.equal(count.url, "/admin/audiences/test/active-count");
   assert.equal(count.options.method ?? "GET", "GET");
   assert.equal(count.options.headers.Authorization, "test-jwt");
   element("#sync-event").fire("click");
@@ -225,7 +235,8 @@ test("the Test audience counts, confirms and sends without a sync step", async (
   assert.equal(element("#active-count").textContent, "2");
   element("#message-form").fire("submit");
   assert.ok(element("#confirmation-dialog").open);
-  assert.equal(element("#confirm-send").textContent, "Send to Test audience");
+  assert.equal(element("#confirm-send").textContent, "Send to Test");
+  assert.equal(element("#confirmation-audience").textContent, "Test");
   assert.equal(element("#confirmation-recipients").textContent, "2");
 
   choose("main");
@@ -238,11 +249,43 @@ test("the Test audience counts, confirms and sends without a sync step", async (
   element("#message-form").fire("submit");
   const send = element("#confirm-send").fire("click");
   const testSend = calls.at(-1);
-  assert.equal(testSend.url, "/admin/test/sendMessages");
+  assert.equal(testSend.url, "/admin/audiences/test/sendMessages");
   assert.equal(testSend.options.method, "POST");
   assert.equal(testSend.options.headers.Authorization, "test-jwt");
   assert.deepEqual(JSON.parse(testSend.options.body), { message: "Meet here", idempotencyKey: "key-1" });
   testSend.reply(202, { jobId: "test-job", status: "queued" });
   await send;
   assert.equal(calls.at(-1).url, "/admin/jobs/test-job");
+});
+
+test("the dropdown comes from the audience list and failures keep sending disabled", async () => {
+  const synced = [{ id: "test", label: "Staff", requiresSync: true }, ...audienceList.slice(0, 1)];
+  let { calls, element } = await dashboard({ audiences: synced });
+  assert.deepEqual(element("#audience").options.map(o => [o.value, o.textContent]),
+    [["test", "Staff"], ["main", "Main subscribers"]]);
+  assert.equal(element("#audience").disabled, false);
+  assert.equal(element("#sync-event").hidden, false);
+  assert.equal(element("#sync-event").textContent, "Sync Staff guest list");
+  assert.equal(calls.length, 0);
+  element("#sync-event").fire("click");
+  assert.equal(calls.at(-1).url, "/admin/audiences/test/sync");
+
+  for (const [status, body] of [[503, {}], [200, { audiences: [] }],
+    [200, { audiences: [{ id: "main", label: "Main" }] }]]) {
+    const failed = await dashboard({ audiences: null });
+    failed.list.reply(status, body);
+    await settle();
+    assert.equal(failed.element("#audience").disabled, true);
+    assert.equal(failed.element("#review-message").disabled, true);
+    assert.equal(failed.element("#sync-event").hidden, true);
+    assert.equal(failed.calls.length, 0);
+    ({ calls, element } = failed);
+  }
+  assert.match(element("#count-status").textContent, /could not be loaded/);
+  element("#refresh-estimate").fire("click");
+  assert.equal(calls.at(-1).url, "/admin/audiences");
+  calls.at(-1).reply(200, { audiences: audienceList });
+  await settle();
+  assert.equal(element("#audience").disabled, false);
+  assert.equal(calls.at(-1).url, "/admin/audiences/main/active-count");
 });
