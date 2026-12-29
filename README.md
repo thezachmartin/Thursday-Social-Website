@@ -40,14 +40,19 @@ wildcard (`*`) records.
 ### 2. GitHub Pages settings
 
 1. In **Settings > Pages**, enter `www.thursdaysocialclub.com` under
-   **Custom domain** and click **Save**. This site deploys with a GitHub Actions
-   workflow, so this setting is what takes effect. GitHub ignores the
-   repository's `CNAME` file, which only records the intended domain.
+   **Custom domain** and click **Save**. Pages deploys from the `main` branch, so
+   GitHub stores this setting in the root `CNAME` file. Keep that file in place.
 2. Recommended: verify the domain to prevent takeovers. In your GitHub account
    **Settings > Pages > Add a domain**, enter `thursdaysocialclub.com`, add the
    `TXT` record GitHub shows in Namecheap Advanced DNS, then click **Verify**.
 3. Wait for the DNS check to pass and the certificate to be issued (up to 24
    hours), then select **Enforce HTTPS**.
+
+If the DNS check fails right after the DNS change, the records may not have
+propagated yet. Once `dig` shows the expected records, click **Check again**.
+If the check still fails, click **Remove**, then save the domain again. Until
+GitHub issues the certificate, `https://` shows a certificate error
+(`NET::ERR_CERT_COMMON_NAME_INVALID`), while `http://` loads the site.
 
 ### 3. Forward beltlinesocialclub.com
 
