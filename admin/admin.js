@@ -32,6 +32,7 @@ const confirmationRecipients = document.querySelector("#confirmation-recipients"
 const confirmationSegments = document.querySelector("#confirmation-segments");
 const confirmationTotalSegments = document.querySelector("#confirmation-total-segments");
 const confirmationCost = document.querySelector("#confirmation-cost");
+const confirmationAudience = document.querySelector("#confirmation-audience");
 const confirmationWarning = document.querySelector("#confirmation-warning");
 const confirmSendButton = document.querySelector("#confirm-send");
 const cancelSendButton = document.querySelector("#cancel-send");
@@ -49,10 +50,8 @@ const cognitoConfig = config.cognito ?? {};
 const Cognito = window.AmazonCognitoIdentity;
 const core = window.ThursdaySocialAdminCore;
 const api = core.createAdminApi(window.fetch.bind(window), {
-  activeCount: config.activeCountEndpoint,
-  events: config.adminEventsEndpoint,
+  audiences: config.adminAudiencesEndpoint,
   jobs: config.adminJobsEndpoint,
-  sendMessages: config.sendMessagesEndpoint,
 });
 const newRetryKey = () => window.crypto.randomUUID();
 let audience = audienceSelect.value;
@@ -86,6 +85,13 @@ let currentJobStatus = "";
 let jobLookupFailures = 0;
 const confirmationGate = core.createConfirmationGate(submitConfirmedBroadcast);
 const mockJobs = new Map();
+const mockAudiences = [
+  { id: "main", label: "Main subscribers", requiresSync: false, count: 100 },
+  { id: "santa-crawl", label: "Santa Crawl", requiresSync: true, count: 24 },
+  { id: "test", label: "Test", requiresSync: false, count: 2 },
+];
+let audiences = new Map();
+let audienceGeneration = 0;
 
 function formatNumber(value) {
   return Number.isFinite(value) ? value.toLocaleString() : "—";
@@ -140,6 +146,8 @@ function signOut(message = "") {
   countController = null;
   (currentUser ?? userPool?.getCurrentUser())?.signOut();
   loginForm.reset();
+  audienceGeneration += 1;
+  audiences = new Map();
   activeSubscriberCount = null;
   activeCount.textContent = "—";
   countStatus.textContent = "";
@@ -208,23 +216,62 @@ function invalidateCount() {
   updateComposer();
 }
 
-async function loadActiveCount(syncEvent = false) {
-  const eventSelected = audience === core.SANTA_CRAWL;
-  if (syncEvent && (!eventSelected || syncEventButton.disabled)) return;
+async function loadAudiences() {
+  const generation = ++audienceGeneration;
+  audiences = new Map();
   invalidateCount();
-  refreshEstimateButton.hidden = eventSelected;
-  syncEventButton.hidden = !eventSelected;
-  if (eventSelected && !syncEvent) {
-    countStatus.textContent = "Sync the Santa Crawl guest list before reviewing a broadcast.";
+  audienceSelect.disabled = true;
+  audienceSelect.replaceChildren();
+  refreshEstimateButton.hidden = false;
+  refreshEstimateButton.disabled = true;
+  syncEventButton.hidden = true;
+  countStatus.textContent = "Loading audiences…";
+
+  try {
+    const list = isLocalMockPreview ? mockAudiences : await api.listAudiences(currentJwt);
+    if (generation !== audienceGeneration) return;
+    audiences = new Map(list.map((item) => [item.id, item]));
+    audienceSelect.replaceChildren(...list.map(({ id, label }) => {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = label;
+      return option;
+    }));
+    audienceSelect.value = list[0].id;
+    audienceSelect.disabled = false;
+    selectAudience();
+  } catch (error) {
+    if (generation !== audienceGeneration) return;
+    if (!handleApiError(error, countStatus)) {
+      countStatus.textContent =
+        "Broadcast audiences could not be loaded. Sending is disabled. Select Refresh to try again.";
+    }
+  } finally {
+    if (generation === audienceGeneration) refreshEstimateButton.disabled = false;
+  }
+}
+
+async function loadActiveCount(syncEvent = false) {
+  const selected = audiences.get(audience);
+  const requiresSync = selected?.requiresSync === true;
+  if (syncEvent && (!requiresSync || syncEventButton.disabled)) return;
+  invalidateCount();
+  refreshEstimateButton.hidden = requiresSync;
+  syncEventButton.hidden = !requiresSync;
+  if (!selected) {
+    countStatus.textContent = "This broadcast audience is unavailable.";
     return;
   }
-  const label = audienceSelect.selectedOptions[0]?.textContent ?? "Unknown audience";
+  const { label } = selected;
+  syncEventButton.textContent = `Sync ${label} guest list`;
+  if (requiresSync && !syncEvent) {
+    countStatus.textContent = `Sync the ${label} guest list before reviewing a broadcast.`;
+    return;
+  }
   if (isLocalMockPreview) {
-    activeSubscriberCount = audience === "main" ? 100 : audience === core.SANTA_CRAWL ? 24 : null;
+    activeSubscriberCount = selected.count ?? null;
     activeCount.textContent = formatNumber(activeSubscriberCount);
-    countStatus.textContent = activeSubscriberCount === null
-      ? "This broadcast audience is unavailable."
-      : `${label} (local preview).`;
+    countStatus.textContent = `${label} (local preview).`;
     updateComposer();
     return;
   }
@@ -235,9 +282,9 @@ async function loadActiveCount(syncEvent = false) {
   syncEventButton.disabled = true;
 
   try {
-    if (eventSelected) {
+    if (requiresSync) {
       countStatus.textContent = `Syncing the ${label} guest list…`;
-      await api.syncEvent(currentJwt, audience, controller.signal);
+      await api.syncAudience(currentJwt, audience, controller.signal);
       if (countController !== controller) return;
     }
     countStatus.textContent = `Refreshing count for ${label}…`;
@@ -280,7 +327,7 @@ function showAdmin(user, jwt) {
       remaining: 0,
     });
   }
-  selectAudience();
+  loadAudiences();
 }
 
 function cancelReview() {
@@ -302,6 +349,7 @@ function selectAudience() {
   jobPanel.hidden = true;
   jobError.textContent = "";
   loadActiveCount();
+  if (!audiences.has(audience)) return;
   if (isLocalMockPreview) {
     if (mockJobs.get(audience)) renderJob(mockJobs.get(audience));
   } else {
@@ -353,7 +401,9 @@ function openConfirmation() {
   confirmationCost.textContent = formatCurrency(
     currentEstimate.estimatedCostUsd,
   );
-  confirmSendButton.textContent = `Send to ${audienceSelect.selectedOptions[0].textContent}`;
+  const { label } = audiences.get(audience);
+  confirmationAudience.textContent = label;
+  confirmSendButton.textContent = `Send to ${label}`;
   confirmationGate.review(messageBody.value, currentEstimate, audience);
   confirmationDialog.showModal();
 }
@@ -546,7 +596,7 @@ async function submitConfirmedBroadcast(confirmed) {
     audienceSelect.disabled = false;
     confirmSendButton.disabled = false;
     cancelSendButton.disabled = false;
-    if (confirmed.audience === core.SANTA_CRAWL) loadActiveCount();
+    if (audiences.get(confirmed.audience)?.requiresSync) loadActiveCount();
     else updateComposer();
     if (submissionError) handleApiError(submissionError, messageError);
   }
@@ -622,7 +672,8 @@ messageBody.addEventListener("input", () => {
   updateComposer();
 });
 audienceSelect.addEventListener("change", selectAudience);
-refreshEstimateButton.addEventListener("click", () => loadActiveCount());
+refreshEstimateButton.addEventListener("click", () =>
+  audiences.size ? loadActiveCount() : loadAudiences());
 syncEventButton.addEventListener("click", () => loadActiveCount(true));
 confirmSendButton.addEventListener("click", () => confirmationGate.confirm());
 cancelSendButton.addEventListener("click", cancelReview);

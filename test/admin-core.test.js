@@ -35,9 +35,8 @@ function response(status, body) {
 
 function apiWith(fetchImplementation) {
   return createAdminApi(fetchImplementation, {
-    activeCount: "https://test.local/active-count",
+    audiences: "https://test.local/audiences",
     jobs: "https://test.local/jobs",
-    sendMessages: "https://test.local/send",
   });
 }
 
@@ -130,6 +129,37 @@ test("adds the Cognito JWT and exact JSON body to admin requests", async () => {
     idempotencyKey: "stable-key",
     message: "We're here",
   });
+});
+
+test("routes every audience through its id and validates the audience list", async () => {
+  const calls = [];
+  const list = [{ id: "test", label: "Test", requiresSync: false }];
+  const api = apiWith(async (url, options) => {
+    calls.push({ options, url });
+    if (url.endsWith("/audiences")) return response(200, { audiences: list });
+    return url.endsWith("active-count") ? response(200, { count: 2 }) :
+      response(202, { jobId: "job-1", status: "queued" });
+  });
+
+  assert.deepEqual(await api.listAudiences("jwt-token"), list);
+  assert.equal(await api.getActiveCount("jwt-token", { audience: "test" }), 2);
+  await api.submitBroadcast("jwt-token", "Hi", "key", "test");
+  await api.getActiveCount("jwt-token");
+  assert.deepEqual(calls.map((call) => call.url), [
+    "https://test.local/audiences",
+    "https://test.local/audiences/test/active-count",
+    "https://test.local/audiences/test/sendMessages",
+    "https://test.local/audiences/main/active-count",
+  ]);
+  const unknown = apiWith(async () => response(404, { code: "unknown_audience" }));
+  await assert.rejects(unknown.submitBroadcast("jwt-token", "Hi", "key", "gone"), {
+    status: 404, message: "This broadcast audience is unavailable.",
+  });
+  for (const audiences of [[], [{ id: "a", label: "A" }], [...list, ...list]]) {
+    await assert.rejects(apiWith(async () => response(200, { audiences })).listAudiences("jwt"), {
+      message: "The service returned an invalid audience list.",
+    });
+  }
 });
 
 test("requires confirmation and prevents duplicate confirmation clicks", async () => {

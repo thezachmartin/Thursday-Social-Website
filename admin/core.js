@@ -26,7 +26,6 @@
   ]);
   const ATTEMPT_STORAGE_KEY = "thursday-social-admin-broadcast-attempt";
   const JOB_STORAGE_KEY = "thursday-social-admin-current-job";
-  const SANTA_CRAWL = "evt-8km4LkQ0dnO365z";
 
   class AdminApiError extends Error {
     constructor(message, status, code = "") {
@@ -189,6 +188,9 @@
     if (status === 400) return "The backend rejected this message.";
     if (status === 401) return "Your session has expired. Sign in again.";
     if (status === 403) return "Administrator access is required.";
+    if (status === 404 && code === "unknown_audience") {
+      return "This broadcast audience is unavailable.";
+    }
     if (status === 404) return "The broadcast job was not found.";
     if (status === 409 && code === "idempotency_conflict") {
       return "This retry key was already used for different message content.";
@@ -203,12 +205,11 @@
   }
 
   function createAdminApi(fetchImplementation, endpoints) {
-    function audienceEndpoint(audience, route, mainEndpoint) {
-      if (audience === "main") return mainEndpoint;
-      if (audience === SANTA_CRAWL && endpoints.events) {
-        return `${endpoints.events}/${audience}/${route}`;
+    function audienceEndpoint(audience, route) {
+      if (typeof audience !== "string" || !audience || !endpoints.audiences) {
+        throw new AdminApiError("This broadcast audience is unavailable.", 400);
       }
-      throw new AdminApiError("This broadcast audience is unavailable.", 400);
+      return `${endpoints.audiences}/${encodeURIComponent(audience)}/${route}`;
     }
 
     function request(url, jwt, options = {}, expectedStatus) {
@@ -229,10 +230,25 @@
     }
 
     return {
-      async syncEvent(jwt, audience, signal) {
-        if (audience !== SANTA_CRAWL) {
-          throw new AdminApiError("This event cannot be synced.", 400);
+      async listAudiences(jwt, signal) {
+        if (!endpoints.audiences) {
+          throw new AdminApiError("Broadcast audiences are unavailable.", 400);
         }
+        const body = await request(endpoints.audiences, jwt, { signal });
+        const audiences = body?.audiences;
+        const valid = Array.isArray(audiences) && audiences.length > 0 &&
+          audiences.every((item) =>
+            typeof item?.id === "string" && item.id.trim() &&
+            typeof item.label === "string" && item.label.trim() &&
+            typeof item.requiresSync === "boolean") &&
+          new Set(audiences.map((item) => item.id)).size === audiences.length;
+        if (!valid) {
+          throw new AdminApiError("The service returned an invalid audience list.", 200);
+        }
+        return audiences.map(({ id, label, requiresSync }) => ({ id, label, requiresSync }));
+      },
+
+      async syncAudience(jwt, audience, signal) {
         const body = await request(audienceEndpoint(audience, "sync"), jwt, {
           method: "POST", signal,
         }, 200);
@@ -245,7 +261,7 @@
 
       async getActiveCount(jwt, { audience = "main", signal } = {}) {
         const body = await request(
-          audienceEndpoint(audience, "active-count", endpoints.activeCount), jwt, { signal },
+          audienceEndpoint(audience, "active-count"), jwt, { signal },
         );
 
         if (!Number.isInteger(body?.count) || body.count < 0) {
@@ -271,7 +287,7 @@
       },
 
       async submitBroadcast(jwt, message, idempotencyKey, audience = "main") {
-        return request(audienceEndpoint(audience, "sendMessages", endpoints.sendMessages), jwt, {
+        return request(audienceEndpoint(audience, "sendMessages"), jwt, {
           method: "POST",
           body: JSON.stringify({ message, idempotencyKey }),
         });
@@ -394,7 +410,6 @@
     AdminApiError,
     ATTEMPT_STORAGE_KEY,
     JOB_STORAGE_KEY,
-    SANTA_CRAWL,
     TERMINAL_JOB_STATUSES,
     canStartBroadcast,
     createAdminApi,

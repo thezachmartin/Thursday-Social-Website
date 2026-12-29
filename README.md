@@ -37,14 +37,14 @@ Public browser configuration lives in `config.js`:
 - AWS region: `us-east-1`
 - Cognito user pool: `us-east-1_MgIIQ8dKB`
 - Cognito web client: `7g5h92qh2k10tv7edrnsqlk50n`
-- Active count:
-  `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/active-count`
-- Broadcast submission:
-  `POST https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/sendMessages`
-- Event audiences use `POST /admin/events/{eventId}/sync`,
-  `GET /admin/events/{eventId}/active-count`, and
-  `POST /admin/events/{eventId}/sendMessages` on the same API stage. Both
-  audiences use the same job progress endpoint.
+- Audience list (`adminAudiencesEndpoint`):
+  `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/audiences`
+  returns `{ audiences: [{ id, label, requiresSync }] }` in display order.
+- Every audience, including the main list, uses
+  `GET /admin/audiences/{id}/active-count` and
+  `POST /admin/audiences/{id}/sendMessages` on the same API stage. Audiences with
+  `requiresSync: true` also use `POST /admin/audiences/{id}/sync`. All
+  audiences share the job progress endpoint.
 - Job progress:
   `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/jobs/{jobId}`
 - Send-enabled host allowlist: `thezachmartin.github.io` over HTTPS
@@ -67,17 +67,28 @@ The composer preserves the entered text exactly and accepts GSM-7 messages up to
 use 153 per segment. Extension characters such as `^` and `€` need two septets
 in the same segment. The composer and confirmation show segments per recipient,
 total billable segments, and estimated cost rounded up to the cent.
-Choose **Main subscribers** (default) or **Santa Crawl**
-(`evt-8km4LkQ0dnO365z`) to see the eligible recipient count and estimated cost.
-For Santa Crawl, select **Sync Santa Crawl guest list** before each send. Only
+After sign-in, the audience dropdown is built from the backend audience list,
+so adding a list (for example **Main subscribers**, **Santa Crawl**, or the
+small **Test** list for trial messages) needs no website change. Recipient lists
+live only in the backend; no phone numbers are stored in this repository. If the
+list cannot be loaded, the portal shows an error, keeps sending disabled, and
+**Refresh estimate** retries; there is no fallback list.
+Choose an audience to see the eligible recipient count and estimated cost.
+For audiences that require a sync, such as Santa Crawl, select
+**Sync {label} guest list** before each send. Only
 after the sync succeeds does the portal fetch the eligible count; the number
 synced is not the recipient count. Switching away or submitting a broadcast
-requires a fresh sync before reviewing another Santa Crawl send. Empty
+requires a fresh sync before reviewing another send to that audience. Empty
 or unavailable audiences cannot send; there is no fallback to the main list.
 The backend handles guest sync and eligibility; the browser receives only an
-aggregate count. Review the exact message, audience, and cost before confirming.
+aggregate count. The confirmation names the audience and the button reads
+**Send to {label}**. Review the exact message, audience, and cost before
+confirming.
 
-**Backend prerequisite for production:** Both send routes still receive one
+**Release order:** deploy the backend's `/admin/audiences` routes before
+publishing this site; the admin page cannot load audiences without them.
+
+**Backend prerequisite for production:** Each send route still receives one
 `{ message, idempotencyKey }` request for the whole text. In the `Thursday-Social`
 backend, `infrastructure/lib/mvp-stack.ts` defaults `MAX_SEGMENTS_PER_RECIPIENT`
 to 1, and `shared/broadcast.ts` rejects messages exceeding that cap. Set the
