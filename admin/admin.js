@@ -53,6 +53,8 @@ const api = core.createAdminApi(window.fetch.bind(window), {
   events: config.adminEventsEndpoint,
   jobs: config.adminJobsEndpoint,
   sendMessages: config.sendMessagesEndpoint,
+  testActiveCount: config.testActiveCountEndpoint,
+  testSendMessages: config.testSendMessagesEndpoint,
 });
 const newRetryKey = () => window.crypto.randomUUID();
 let audience = audienceSelect.value;
@@ -220,7 +222,8 @@ async function loadActiveCount(syncEvent = false) {
   }
   const label = audienceSelect.selectedOptions[0]?.textContent ?? "Unknown audience";
   if (isLocalMockPreview) {
-    activeSubscriberCount = audience === "main" ? 100 : audience === core.SANTA_CRAWL ? 24 : null;
+    activeSubscriberCount = audience === "main" ? 100 : audience === core.SANTA_CRAWL ? 24 :
+      audience === core.TEST_AUDIENCE ? 2 : null;
     activeCount.textContent = formatNumber(activeSubscriberCount);
     countStatus.textContent = activeSubscriberCount === null
       ? "This broadcast audience is unavailable."
@@ -353,7 +356,9 @@ function openConfirmation() {
   confirmationCost.textContent = formatCurrency(
     currentEstimate.estimatedCostUsd,
   );
-  confirmSendButton.textContent = `Send to ${audienceSelect.selectedOptions[0].textContent}`;
+  confirmSendButton.textContent = audience === core.TEST_AUDIENCE
+    ? "Send to Test audience"
+    : `Send to ${audienceSelect.selectedOptions[0].textContent}`;
   confirmationGate.review(messageBody.value, currentEstimate, audience);
   confirmationDialog.showModal();
 }

@@ -5,6 +5,10 @@ window.THURSDAY_SOCIAL_CONFIG = {
     "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/active-count",
   sendMessagesEndpoint:
     "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/sendMessages",
+  testActiveCountEndpoint:
+    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/test/active-count",
+  testSendMessagesEndpoint:
+    "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/test/sendMessages",
   adminJobsEndpoint:
     "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/jobs",
   adminEventsEndpoint:

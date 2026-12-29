@@ -45,6 +45,10 @@ Public browser configuration lives in `config.js`:
   `GET /admin/events/{eventId}/active-count`, and
   `POST /admin/events/{eventId}/sendMessages` on the same API stage. Both
   audiences use the same job progress endpoint.
+- Test audience: `GET /admin/test/active-count` and
+  `POST /admin/test/sendMessages` on the same API stage, configured as
+  `testActiveCountEndpoint` and `testSendMessagesEndpoint`. The backend owns the
+  Test recipient list; no phone numbers are stored in this repository.
 - Job progress:
   `GET https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/jobs/{jobId}`
 - Send-enabled host allowlist: `thezachmartin.github.io` over HTTPS
@@ -67,15 +71,17 @@ The composer preserves the entered text exactly and accepts GSM-7 messages up to
 use 153 per segment. Extension characters such as `^` and `€` need two septets
 in the same segment. The composer and confirmation show segments per recipient,
 total billable segments, and estimated cost rounded up to the cent.
-Choose **Main subscribers** (default) or **Santa Crawl**
-(`evt-8km4LkQ0dnO365z`) to see the eligible recipient count and estimated cost.
+Choose **Main subscribers** (default), **Santa Crawl**
+(`evt-8km4LkQ0dnO365z`), or **Test** to see the eligible recipient count and estimated cost.
 For Santa Crawl, select **Sync Santa Crawl guest list** before each send. Only
 after the sync succeeds does the portal fetch the eligible count; the number
 synced is not the recipient count. Switching away or submitting a broadcast
 requires a fresh sync before reviewing another Santa Crawl send. Empty
 or unavailable audiences cannot send; there is no fallback to the main list.
 The backend handles guest sync and eligibility; the browser receives only an
-aggregate count. Review the exact message, audience, and cost before confirming.
+aggregate count. **Test** sends to the small backend-managed Test list for
+trial messages. It has no sync step; refresh, review, and confirm work like the
+main list, and the confirm button reads **Send to Test audience**. Review the exact message, audience, and cost before confirming.
 
 **Backend prerequisite for production:** Both send routes still receive one
 `{ message, idempotencyKey }` request for the whole text. In the `Thursday-Social`

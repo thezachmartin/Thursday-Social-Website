@@ -38,6 +38,8 @@ function apiWith(fetchImplementation) {
     activeCount: "https://test.local/active-count",
     jobs: "https://test.local/jobs",
     sendMessages: "https://test.local/send",
+    testActiveCount: "https://test.local/test/active-count",
+    testSendMessages: "https://test.local/test/send",
   });
 }
 
@@ -130,6 +132,27 @@ test("adds the Cognito JWT and exact JSON body to admin requests", async () => {
     idempotencyKey: "stable-key",
     message: "We're here",
   });
+});
+
+test("routes the Test audience to its own count and send endpoints", async () => {
+  const calls = [];
+  const api = apiWith(async (url, options) => {
+    calls.push({ options, url });
+    return url.endsWith("active-count") ? response(200, { count: 2 }) :
+      response(202, { jobId: "job-1", status: "queued" });
+  });
+
+  assert.equal(await api.getActiveCount("jwt-token", { audience: "test" }), 2);
+  await api.submitBroadcast("jwt-token", "Hi", "key", "test");
+  assert.deepEqual(calls.map((call) => call.url), [
+    "https://test.local/test/active-count",
+    "https://test.local/test/send",
+  ]);
+  await assert.rejects(api.syncEvent("jwt-token", "test"), { status: 400 });
+  await assert.rejects(
+    createAdminApi(async () => response(200, { count: 2 }), {}).getActiveCount("jwt-token", { audience: "test" }),
+    { status: 400 },
+  );
 });
 
 test("requires confirmation and prevents duplicate confirmation clicks", async () => {

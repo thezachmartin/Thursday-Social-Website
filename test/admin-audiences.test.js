@@ -22,7 +22,8 @@ function dashboard() {
   const select = element("#audience");
   function choose(value) {
     select.value = value;
-    select.selectedOptions = [{ textContent: value === "main" ? "Main subscribers" : "Santa Crawl" }];
+    const labels = { main: "Main subscribers", test: "Test" };
+    select.selectedOptions = [{ textContent: labels[value] ?? "Santa Crawl" }];
     select.listeners.change?.();
   }
   choose("main");
@@ -45,6 +46,8 @@ function dashboard() {
       THURSDAY_SOCIAL_CONFIG: {
         activeCountEndpoint: "/admin/active-count", sendMessagesEndpoint: "/admin/sendMessages",
         adminEventsEndpoint: "/admin/events", adminJobsEndpoint: "/admin/jobs", adminBroadcastHosts: [host],
+        testActiveCountEndpoint: "/admin/test/active-count",
+        testSendMessagesEndpoint: "/admin/test/sendMessages",
       },
       fetch: (url, options) => new Promise(resolve => calls.push({
         url, options, reply(status, body) {
@@ -202,4 +205,44 @@ test("confirmation, uncertain retries and job progress belong to the selected au
   assert.equal(element("#sync-event").disabled, false);
   choose("main");
   assert.equal(calls.at(-1).url, "/admin/jobs/main-job");
+});
+
+test("the Test audience counts, confirms and sends without a sync step", async () => {
+  const { calls, choose, element } = dashboard();
+  calls[0].reply(200, { count: 100 });
+  await settle();
+  choose("test");
+  assert.equal(element("#sync-event").hidden, true);
+  assert.equal(element("#refresh-estimate").hidden, false);
+  const count = calls.at(-1);
+  assert.equal(count.url, "/admin/test/active-count");
+  assert.equal(count.options.method ?? "GET", "GET");
+  assert.equal(count.options.headers.Authorization, "test-jwt");
+  element("#sync-event").fire("click");
+  assert.equal(calls.length, 2);
+  count.reply(200, { count: 2 });
+  await settle();
+  assert.equal(element("#active-count").textContent, "2");
+  element("#message-form").fire("submit");
+  assert.ok(element("#confirmation-dialog").open);
+  assert.equal(element("#confirm-send").textContent, "Send to Test audience");
+  assert.equal(element("#confirmation-recipients").textContent, "2");
+
+  choose("main");
+  assert.ok(!element("#confirmation-dialog").open);
+  assert.equal(element("#active-count").textContent, "—");
+  calls.at(-1).reply(200, { count: 100 });
+  choose("test");
+  calls.at(-1).reply(200, { count: 2 });
+  await settle();
+  element("#message-form").fire("submit");
+  const send = element("#confirm-send").fire("click");
+  const testSend = calls.at(-1);
+  assert.equal(testSend.url, "/admin/test/sendMessages");
+  assert.equal(testSend.options.method, "POST");
+  assert.equal(testSend.options.headers.Authorization, "test-jwt");
+  assert.deepEqual(JSON.parse(testSend.options.body), { message: "Meet here", idempotencyKey: "key-1" });
+  testSend.reply(202, { jobId: "test-job", status: "queued" });
+  await send;
+  assert.equal(calls.at(-1).url, "/admin/jobs/test-job");
 });

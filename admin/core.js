@@ -27,6 +27,7 @@
   const ATTEMPT_STORAGE_KEY = "thursday-social-admin-broadcast-attempt";
   const JOB_STORAGE_KEY = "thursday-social-admin-current-job";
   const SANTA_CRAWL = "evt-8km4LkQ0dnO365z";
+  const TEST_AUDIENCE = "test";
 
   class AdminApiError extends Error {
     constructor(message, status, code = "") {
@@ -205,6 +206,11 @@
   function createAdminApi(fetchImplementation, endpoints) {
     function audienceEndpoint(audience, route, mainEndpoint) {
       if (audience === "main") return mainEndpoint;
+      if (audience === TEST_AUDIENCE) {
+        const testEndpoint = route === "active-count" ? endpoints.testActiveCount :
+          route === "sendMessages" ? endpoints.testSendMessages : null;
+        if (testEndpoint) return testEndpoint;
+      }
       if (audience === SANTA_CRAWL && endpoints.events) {
         return `${endpoints.events}/${audience}/${route}`;
       }
@@ -395,6 +401,7 @@
     ATTEMPT_STORAGE_KEY,
     JOB_STORAGE_KEY,
     SANTA_CRAWL,
+    TEST_AUDIENCE,
     TERMINAL_JOB_STATUSES,
     canStartBroadcast,
     createAdminApi,
