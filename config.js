@@ -9,7 +9,7 @@ window.THURSDAY_SOCIAL_CONFIG = {
     "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/jobs",
   adminEventsEndpoint:
     "https://gacse1myqa.execute-api.us-east-1.amazonaws.com/prod/admin/events",
-  adminBroadcastHosts: ["thezachmartin.github.io"],
+  adminBroadcastHosts: ["www.thursdaysocialclub.com", "thezachmartin.github.io"],
   adminComposer: {
     costPerSegment: 0.012,
     maxEstimatedCostUsd: 250,
