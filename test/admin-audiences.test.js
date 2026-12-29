@@ -6,7 +6,7 @@ const core = require("../admin/core.js");
 
 // Drive the page handlers with deferred local responses, including responses
 // that arrive after abort. No request leaves the test process.
-const event = "evt-8km4LkQ0dnO365z";
+const event = "santa-crawl";
 const audienceList = [
   { id: "main", label: "Main subscribers", requiresSync: false },
   { id: event, label: "Santa Crawl", requiresSync: true },

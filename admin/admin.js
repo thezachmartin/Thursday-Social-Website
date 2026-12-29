@@ -87,7 +87,7 @@ const confirmationGate = core.createConfirmationGate(submitConfirmedBroadcast);
 const mockJobs = new Map();
 const mockAudiences = [
   { id: "main", label: "Main subscribers", requiresSync: false, count: 100 },
-  { id: "evt-8km4LkQ0dnO365z", label: "Santa Crawl", requiresSync: true, count: 24 },
+  { id: "santa-crawl", label: "Santa Crawl", requiresSync: true, count: 24 },
   { id: "test", label: "Test", requiresSync: false, count: 2 },
 ];
 let audiences = new Map();
