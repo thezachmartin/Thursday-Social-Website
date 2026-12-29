@@ -237,7 +237,7 @@ async function loadAudiences() {
       option.textContent = label;
       return option;
     }));
-    audienceSelect.value = list[0].id;
+    audienceSelect.value = audiences.has("main") ? "main" : list[0].id;
     audienceSelect.disabled = false;
     selectAudience();
   } catch (error) {

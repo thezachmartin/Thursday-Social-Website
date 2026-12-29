@@ -1,5 +1,7 @@
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
+const path = require("node:path");
 const { test } = require("node:test");
 const vm = require("node:vm");
 const core = require("../admin/core.js");
@@ -260,13 +262,16 @@ test("the Test audience counts, confirms and sends without a sync step", async (
 
 test("the dropdown comes from the audience list and failures keep sending disabled", async () => {
   const synced = [{ id: "test", label: "Staff", requiresSync: true }, ...audienceList.slice(0, 1)];
-  let { calls, element } = await dashboard({ audiences: synced });
+  let { calls, choose, element } = await dashboard({ audiences: synced });
   assert.deepEqual(element("#audience").options.map(o => [o.value, o.textContent]),
     [["test", "Staff"], ["main", "Main subscribers"]]);
   assert.equal(element("#audience").disabled, false);
+  assert.equal(element("#audience").value, "main");
+  assert.equal(calls[0].url, "/admin/audiences/main/active-count");
+  choose("test");
   assert.equal(element("#sync-event").hidden, false);
   assert.equal(element("#sync-event").textContent, "Sync Staff guest list");
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
   element("#sync-event").fire("click");
   assert.equal(calls.at(-1).url, "/admin/audiences/test/sync");
 
@@ -288,4 +293,38 @@ test("the dropdown comes from the audience list and failures keep sending disabl
   await settle();
   assert.equal(element("#audience").disabled, false);
   assert.equal(calls.at(-1).url, "/admin/audiences/main/active-count");
+});
+
+test("a misconfigured audience is dropped without blocking the others", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const { calls, choose, element } = await dashboard({ audiences: [
+    null,
+    { id: "no-sync-flag", label: "Missing sync flag" },
+    { id: "twice", label: "Twice", requiresSync: true },
+    { id: "twice", label: "Twice", requiresSync: false },
+    ...audienceList,
+  ] });
+  assert.deepEqual(element("#audience").options.map(o => o.value), ["main", event, "test"]);
+  assert.equal(element("#audience").value, "main");
+  assert.equal(element("#audience").disabled, false);
+  choose(event);
+  assert.equal(element("#sync-event").hidden, false);
+  assert.equal(element("#review-message").disabled, true);
+  assert.equal(calls.length, 1);
+});
+
+// GitHub Pages lets browsers cache scripts for 10 minutes. A reload can pair new
+// HTML with an old script, so each script URL must change with its contents.
+test("admin script URLs carry the current content hash", () => {
+  const page = path.join(__dirname, "../admin/index.html");
+  const sources = [...readFileSync(page, "utf8").matchAll(/<script\s[^>]*?src="(\.[^"]+)"/g)]
+    .map(match => match[1]);
+  assert.deepEqual(sources.map(source => source.split("?")[0]),
+    ["../config.js", "./core.js", "./admin.js"]);
+  for (const source of sources) {
+    const [file, query] = source.split("?");
+    const hash = createHash("sha256")
+      .update(readFileSync(path.join(path.dirname(page), file))).digest("hex").slice(0, 10);
+    assert.equal(query, `v=${hash}`, `Set ${file}?v=${hash} in admin/index.html`);
+  }
 });
